@@ -1,0 +1,79 @@
+{
+  "format": "ked-animation-project/1",
+  "framesPerSecond": 24,
+  "nodes": [
+    { "id": "popup", "name": "아이템 팝업", "rest": {
+      "scale.x": { "number": 1 }, "scale.y": { "number": 1 }, "rotation.z": { "number": 0 }
+    }},
+    { "id": "cut", "name": "컷인 창", "rest": {
+      "scale.x": { "number": 2 }, "scale.y": { "number": 2 }, "rotation.z": { "number": 10 }
+    }},
+    { "id": "emoji", "name": "표정", "parentId": "popup", "rest": {
+      "sprite": { "token": "smile" }, "position.x": { "number": 24 }
+    }},
+    { "id": "overlay", "name": "화면 전환", "rest": { "shader.wipe": { "number": 0 } } }
+  ],
+  "rules": [
+    { "id": "lock-popup", "kind": "Follow", "source": { "node": "popup", "property": "scale.x" },
+      "target": { "node": "popup", "property": "scale.y" } },
+    { "id": "lock-cut", "kind": "Follow", "source": { "node": "cut", "property": "scale.x" },
+      "target": { "node": "cut", "property": "scale.y" } }
+  ],
+  "clips": [
+    {
+      "id": "PopIn", "name": "등장", "duration": 0.24,
+      "tracks": [
+        { "id": "size", "channel": { "node": "root", "property": "scale.x" }, "mode": "Multiply",
+          "curve": { "keys": [
+            { "id": "s0", "input": 0, "value": 0.8 },
+            { "id": "s1", "input": 0.12, "value": 1.08, "inMode": "Clamped", "outMode": "Clamped", "linked": true },
+            { "id": "s2", "input": 0.24, "value": 1 }
+          ] }},
+        { "id": "turn", "channel": { "node": "root", "property": "rotation.z" }, "mode": "Add",
+          "curve": { "keys": [
+            { "id": "r0", "input": 0, "value": -8 },
+            { "id": "r1", "input": 0.12, "value": 2 },
+            { "id": "r2", "input": 0.24, "value": 0 }
+          ] }}
+      ]
+    },
+    {
+      "id": "Emoji", "name": "표정 루프", "duration": 0.6,
+      "tracks": [
+        { "id": "image", "channel": { "node": "emoji", "property": "sprite" }, "keys": [
+          { "id": "e0", "time": 0, "value": { "token": "smile" } },
+          { "id": "e1", "time": 0.2, "value": { "token": "웃음" } },
+          { "id": "e2", "time": 0.4, "value": { "token": "wink" } }
+        ] }
+      ]
+    },
+    {
+      "id": "Wipe", "name": "화면 가리기", "duration": 1,
+      "tracks": [
+        { "id": "wipe-channel", "channel": { "node": "overlay", "property": "shader.wipe" },
+          "curve": { "keys": [
+            { "id": "w0", "input": 0, "value": 0, "interpolation": "Cubic", "outMode": "Flat" },
+            { "id": "w1", "input": 0.4, "value": 1, "interpolation": "Step" },
+            { "id": "w2", "input": 0.6, "value": 1, "interpolation": "Cubic" },
+            { "id": "w3", "input": 1, "value": 0 }
+          ] }}
+      ],
+      "markers": [
+        { "id": "cover", "time": 0.4, "name": "covered" },
+        { "id": "open", "time": 0.6, "name": "release" }
+      ]
+    }
+  ],
+  "layers": [
+    { "id": "appearance", "name": "공유 모션", "placements": [
+      { "id": "a", "clipId": "PopIn", "targets": { "root": "popup" }, "holdEnd": true },
+      { "id": "b", "clipId": "PopIn", "targets": { "root": "cut" }, "start": 0.06, "length": 0.24, "holdEnd": true }
+    ] },
+    { "id": "expressions", "name": "표정", "placements": [
+      { "id": "c", "clipId": "Emoji", "length": 3, "playback": "Loop" }
+    ] },
+    { "id": "transition", "name": "전환", "placements": [
+      { "id": "d", "clipId": "Wipe", "start": 1 }
+    ] }
+  ]
+}

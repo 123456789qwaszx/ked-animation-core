@@ -107,22 +107,25 @@ namespace Ked.Animation.Core
             double t = (x - a.Input) / dt;
             if (a.Mode == Interpolation.Linear) return a.Value + ((double)b.Value - a.Value) * t;
 
-            // A weighted handle changes the time coordinate too. Invert x(u) before evaluating y(u).
-            if (a.OutWeight != 1d / 3 || b.InWeight != 1d / 3)
-            {
-                double low = 0, high = 1;
-                for (int i = 0; i < 48; i++)
-                {
-                    double u = (low + high) * 0.5;
-                    double bx = Bezier(0, a.OutWeight, 1 - b.InWeight, 1, u);
-                    if (bx == t) { low = high = u; break; }
-                    if (bx < t) low = u;
-                    else high = u;
-                }
-                t = (low + high) * 0.5;
-            }
+            t = SolveParameter(t, a.OutWeight, b.InWeight);
             return Bezier(a.Value, a.Value + dt * a.OutWeight * a.OutSlope,
                 b.Value - dt * b.InWeight * b.InSlope, b.Value, t);
+        }
+
+        // Both the evaluator and shape-preserving editor must invert the same time polynomial.
+        internal static double SolveParameter(double t, double outWeight, double inWeight)
+        {
+            if (outWeight == 1d / 3 && inWeight == 1d / 3) return t;
+            double low = 0, high = 1;
+            for (int i = 0; i < 48; i++)
+            {
+                double u = (low + high) * 0.5;
+                double bx = Bezier(0, outWeight, 1 - inWeight, 1, u);
+                if (bx == t) return u;
+                if (bx < t) low = u;
+                else high = u;
+            }
+            return (low + high) * 0.5;
         }
 
         private static double Bezier(double a, double b, double c, double d, double t)
