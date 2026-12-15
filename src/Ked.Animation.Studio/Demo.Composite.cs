@@ -5,7 +5,7 @@ namespace Ked.Animation.Studio;
 
 internal static partial class Demo
 {
-    public static Session Composite()
+    public static Session Composite(bool sequence = false)
     {
         var d = Motion.New();
         var bank = new PictureBank();
@@ -27,12 +27,12 @@ internal static partial class Demo
             if (outline) { ink.Style = SKPaintStyle.Stroke; ink.StrokeWidth = 8; }
             Polygon(c, ink, 150, 10, 1186, 10, 1050, 290, 14, 290);
         });
-        string PortraitPlate(bool boss) => Make(c =>
+        string PortraitPlate(bool boss, bool memory = false) => Make(c =>
         {
-            Gradient(c, 300, boss ? "#612044" : "#124063", boss ? "#2B1236" : "#0A1D3C");
-            using var ink = Paint(boss ? "#D63458" : "#008895");
+            Gradient(c, 300, memory ? "#5E4188" : boss ? "#612044" : "#124063", boss ? "#2B1236" : "#0A1D3C");
+            using var ink = Paint(memory ? "#7761A4" : boss ? "#D63458" : "#008895");
             Polygon(c, ink, 0, 0, 630, 0, 405, 300, 0, 300);
-            ink.Color = SKColor.Parse(boss ? "#FF7851" : "#5BEBD4");
+            ink.Color = SKColor.Parse(memory ? "#E1B7FF" : boss ? "#FF7851" : "#5BEBD4");
             for (int x = 100; x < 1350; x += 44)
                 Polygon(c, ink, x, 0, x + 24, 0, x - 170, x < 605 ? 300 : 56);
             c.Save();
@@ -42,13 +42,13 @@ internal static partial class Demo
             c.Restore();
             c.Skew(-.15f, 0);
             using var font = new SKFont(SKTypeface.FromFamilyName(OperatingSystem.IsWindows() ? "Arial" : "DejaVu Sans", SKFontStyle.Bold), 88);
-            const string caption = "COUNTER";
+            string caption = memory ? "RECALL" : "COUNTER";
             font.ScaleX = 476 / font.MeasureText(caption);
             c.DrawText(caption, 602, 191, SKTextAlign.Left, font, ink);
             ink.Color = SKColor.Parse("#FFF5DA");
             c.DrawText(caption, 600, 185, SKTextAlign.Left, font, ink);
             font.Size = 23;
-            c.DrawText(boss ? "02   /   B O S S" : "01   /   F O X", 606, 105, SKTextAlign.Left, font, ink);
+            c.DrawText(memory ? "03   /   E C H O" : boss ? "02   /   B O S S" : "01   /   F O X", 606, 105, SKTextAlign.Left, font, ink);
         });
         string Eyes(bool wink) => Make(c =>
         {
@@ -97,8 +97,26 @@ internal static partial class Demo
                 Effects = [new(group.Id, "flash", "#FF5874", .52f), new(group.Id, "tint", "#FF8361", 1.2f)]
             }
         ], eyes.Id);
+        if (sequence)
+        {
+            rig.Rest["scale.x"] = rig.Rest["scale.y"] = .77f;
+            Keys(streak, "position.x", (8, -690), (20, 690), (42, 690));
+            var cycle = new ChannelRef(streak.Id, "position.x");
+            var pair = data.Arrangement;
+            var a = pair.Shots[0] with { Start = 24, X = -154, Y = 257, Cycle = cycle };
+            var b = pair.Shots[1] with { Start = 30, X = 0, Y = 0, Cycle = cycle };
+            var c = Shot.Create("회상", 72, 36) with
+            {
+                X = 154, Y = -257, Picture = PortraitPlate(false, true), Cycle = cycle,
+                Effects = [new(group.Id, "tint", "#B7A3FF", 2), new(group.Id, "flash", "#B9BBFF", .75f)]
+            };
+            string before = Make(canvas => { canvas.Scale(1600f / 1440, 900f / 520); Sunset(canvas); }, 1600, 900);
+            string after = Make(Stars, 1600, 900);
+            data.Arrangement = pair with { Shots = [a, b, c], Screen = new(0, 12, before, after) };
+        }
         var session = new Session(d, bank, data: data);
-        session.Seek(d.Seconds(14));
+        if (sequence) session.SelectShot(data.Arrangement.Shots[2].Id);
+        session.Seek(d.Seconds(sequence ? 52 : 14));
         session.Property = "fx.flash";
         return session;
     }

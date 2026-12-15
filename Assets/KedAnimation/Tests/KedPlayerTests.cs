@@ -51,6 +51,41 @@ namespace Ked.Animation.Unity.Tests
             return result;
         }
 
+        [TestCase("Sequence.motion.json")]
+        [TestCase("Screen-Wipe24.motion.json")]
+        [Explicit("Copy the two Studio 0.7.0 exports to Assets before running in Play Mode.")]
+        public void ScreenSwapPausesUnderCoverAndSeeksWithoutRepeatingTheCommand(string file)
+        {
+            var view = Mount();
+            var source = view.gameObject.AddComponent<KedMotionSource>();
+            var path = System.IO.Path.Combine(Application.dataPath, file);
+            source.Load(System.IO.File.ReadAllText(path), Shader.Find("KED/UGUI/Diagonal Wipe"), false);
+            int swaps = 0;
+            float Side() => view.Frame.Pose[new ChannelId("screen.stage", "screen.side")].Number;
+            view.MarkerCrossed += hit =>
+            {
+                if (hit.Reverse || hit.Marker.Name != "screen.swap") return;
+                ++swaps;
+                Assert.That(view.Frame.Pose[new ChannelId("screen.cover", "shader.wipe")].Number, Is.EqualTo(1));
+                Assert.That(Side(), Is.EqualTo(1));
+            };
+            view.PauseAt = "screen.swap";
+            view.Play();
+            view.Tick(1);
+            Assert.That(view.IsPlaying, Is.False);
+            Assert.That(view.Time, Is.EqualTo(12d / 30).Within(1e-7));
+            view.Play();
+            view.Tick(.25);
+            Assert.That(swaps, Is.EqualTo(1));
+            foreach (int f in new[] { 20, 11, 12 })
+            {
+                view.Seek(f / 30d);
+                Assert.That(Side(), Is.EqualTo(f < 12 ? 0 : 1));
+            }
+            Assert.That(swaps, Is.EqualTo(1));
+            view.Unload();
+        }
+
         [Test, Explicit("Copy Composite.motion.json from Studio 0.6.0 to Assets before running in Play Mode.")]
         public void CompositeExportKeepsTheRimAndRestoresPixelsAfterSeek()
         {

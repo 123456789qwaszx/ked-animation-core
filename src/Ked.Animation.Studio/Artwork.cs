@@ -72,6 +72,8 @@ internal sealed partial class Session
             foreach (var key in track.Keys.Where(k => k.Value.Token == id))
                 yield return Document.Nodes.Single(n => n.Id == track.Channel.Node).Name + $" · {key.Time * Fps:0.##}f";
         if (Data.Arrangement is not { } pair) yield break;
+        if (pair.Screen?.Before == id) yield return "화면 A";
+        if (pair.Screen?.After == id) yield return "화면 B";
         foreach (var shot in pair.Shots)
         {
             if (shot.DetailPicture == id) yield return shot.Name + " · 보조 그림";

@@ -20,11 +20,11 @@ internal sealed partial class MainWindow
         return files.FirstOrDefault()?.TryGetLocalPath();
     }
 
-    private async Task<string?> Destination(bool export)
+    private async Task<string?> Destination(bool export, bool screenOnly = false)
     {
         var file = await StorageProvider.SaveFilePickerAsync(new()
         {
-            SuggestedFileName = name + (export ? ".motion.json" : ".kedmotion"),
+            SuggestedFileName = name + (screenOnly ? "-Screen" : "") + (export ? ".motion.json" : ".kedmotion"),
             FileTypeChoices = [export ? UnityFile : ProjectFile],
             DefaultExtension = export ? "json" : "kedmotion",
             ShowOverwritePrompt = true
@@ -51,13 +51,14 @@ internal sealed partial class MainWindow
         catch (Exception ex) { Notify(ex.Message, true); return false; }
     }
 
-    private async Task Export()
+    private async Task Export(bool screenOnly = false)
     {
         try
         {
             Session.Player.Pause();
             Sample();
-            if (Session.Warning is { } message)
+            if (Session.Data.Arrangement?.Screen?.Warning is { } warning) throw new InvalidDataException(warning);
+            if (!screenOnly && Session.Warning is { } message)
             {
                 var dialog = new Window
                 {
@@ -73,9 +74,9 @@ internal sealed partial class MainWindow
                         Btn("그대로 내보내기", () => dialog.Close(true)))), SurfaceColor, 22, 12);
                 if (!await dialog.ShowDialog<bool>(this)) return;
             }
-            var path = await Destination(true);
+            var path = await Destination(true, screenOnly);
             if (path == null) return;
-            MotionFile.Write(path, MotionFile.Export(Session.Document, Session.Pictures, Session.Data));
+            MotionFile.Write(path, MotionFile.Export(Session.Document, Session.Pictures, Session.Data, screenOnly));
             Notify("Unity 내보내기 완료   ·   " + path);
         }
         catch (Exception ex) { Notify(ex.Message, true); }
@@ -177,6 +178,8 @@ internal sealed partial class MainWindow
     {
         var previous = Session;
         Session = next;
+        EditingScreen = false;
+        trackInspector.Offset = default;
         name = title;
         treeMode = 0;
         search.Text = "";

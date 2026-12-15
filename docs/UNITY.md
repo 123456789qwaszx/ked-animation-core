@@ -93,3 +93,11 @@ SpriteSlot은 이미지 키에 쓰인 모든 ID를 포함해야 한다. 런타�
 - GitHub Actions의 Unity adapter 작업은 SHA-256으로 검증한 동일 Unity 버전의 KED Player 배포 파일에서 관리 어셈블리만 추출해 컴파일 참조로 사용한다. 배포 플레이어는 실행하지 않으며 참조 DLL은 결과물에 포함하지 않는다. stage_unity.py가 씬 참조와 패키지 메타데이터를 검사한다.
 - Unity Editor의 Window → General → Test Runner → PlayMode에서 KedPlayerTests를 실행할 수 있다. 계층, 이미지, 마스크, 마커, 재질 격리, 자산 교체 실패, 외부 자식 보존, 정렬과 좌표를 확인한다.
 - 실제 렌더링 확인에는 Unity Editor가 필요하다. 16:9, 21:9, 4:3에서 가림 구간의 누출과 마스크 경계, 재생기 반복 생성 및 해제, IL2CPP 빌드에서 JSON 메타데이터 보존과 셰이더 포함 여부를 점검한다. 현재 데모의 가림 기준은 미리보기 패널 전체다. 화면 비율에 따른 게임 전체 화면 덮임은 호스트의 Canvas 및 크기 정책에 달려 있다.
+
+## 6. Studio 0.7.0의 화면 교체
+
+어댑터는 0.4.0을 그대로 사용한다. Studio ZIP의 `Sequence.motion.json`은 세 컷인과 전환을 포함한 4초 장면이다. `Screen-Wipe24.motion.json`과 `Screen-Flash24.motion.json`은 각 0.8초다. 가림 전환 단독 파일은 ked-motion/2이므로 KedMotionSource의 Wipe Shader에 KedWipe.shader를 지정한다. 전체 시퀀스와 플래시는 ked-motion/3의 합성 경로를 쓴다.
+
+- 실제 장면 교체가 필요하면 재생 전에 `player.PauseAt = "screen.swap"`을 지정한다. MarkerCrossed에서 `!hit.Reverse && hit.Marker.Name == "screen.swap"`일 때만 교체를 요청한다. 호스트가 준비를 마치면 `player.Play()`로 이어 간다. 예제는 12f에서 가려진 채로 대기한다.
+- `player.Seek(seconds)`는 알림을 발행하지 않는다. 가림 전환에서 `player.Frame.Pose[new ChannelId("screen.stage", "screen.side")].Number`가 0이면 A, 1이면 B다. 외부 장면을 쓰는 호스트는 이 값을 읽어 상태를 맞춘다. 내장 PNG는 sprite 트랙이 복원한다.
+- Unity 프로젝트의 Assets 바로 아래에 전체 시퀀스와 가림 전환 단독 파일을 복사한다. 이 브랜치의 Test Runner에서 PlayMode의 `ScreenSwapPausesUnderCoverAndSeeksWithoutRepeatingTheCommand` 두 케이스를 개별 실행한다. 일반 테스트에서 건너뛰는 명시적 검사다. 20f → 11f → 12f에서 B → A → B, 추가 교체 0건을 기대한다. 실제 화면 경계와 색은 별도로 확인한다.

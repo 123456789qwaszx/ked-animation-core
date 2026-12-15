@@ -21,11 +21,18 @@ internal sealed partial class MainWindow
     private readonly TextBlock shotBreakdown = Label("", Accent, 12, true);
     private readonly TextBlock shotSlot = Label("", Quiet, 12);
     private TextBox shotFrame = null!, shotStart = null!, shotLength = null!, shotX = null!, shotY = null!, shotName = null!;
+    private StackPanel pairButtons = null!;
+    private Button editCycle = null!;
     private Button shotPlay = null!, shotLoop = null!, firstShot = null!, secondShot = null!, resetSlot = null!;
 
     private async Task OpenCounter()
     {
         if (await MayLeave()) Switch(Demo.Counter(), "반격 컷인");
+    }
+
+    private async Task OpenSequence()
+    {
+        if (await MayLeave()) Switch(Demo.Composite(sequence: true), "시간과 전환");
     }
 
     private async Task OpenComposite()
@@ -54,8 +61,8 @@ internal sealed partial class MainWindow
     private void ShowWorkspace()
     {
         bool arrange = Session.Arranging;
-        switchView.Content = arrange ? "원본 편집 · 2곳" : Session.Data.Arrangement == null ? "두 배치 만들기" : "배치 보기";
-        shortcuts.Text = arrange ? "Space   재생     ←  →   프레임     막대   이동     오른쪽 끝   길이     Esc   취소"
+        switchView.Content = arrange ? $"원본 편집 · {Session.Data.Arrangement!.Shots.Length}곳" : Session.Data.Arrangement == null ? "두 배치 만들기" : "배치 보기";
+        shortcuts.Text = arrange ? "막대   이동     왼쪽   트림     오른쪽   길이     Ctrl   트림     Shift   스냅 해제     Esc   취소"
             : "Space   재생     ←  →   프레임     K   키     F   선택 맞춤     Esc   취소";
         var panel = arrange ? placementPanel : sourcePanel;
         if (editorBody.Content != panel) editorBody.Content = panel;
@@ -65,9 +72,10 @@ internal sealed partial class MainWindow
     {
         var s = Session;
         var shot = s.Data.Arrangement!.Shots[index];
+        EditingScreen = false;
         s.SelectShot(shot.Id);
         double frame = s.Time * s.Fps;
-        if (frame < shot.Start || frame >= shot.Start + shot.Length) s.Seek((shot.Start + Shot.Entry) / (double)s.Fps);
+        if (frame < shot.Start || frame >= shot.Start + shot.Length) s.Seek(Math.Clamp(shot.Timing(s.Document).Hold, s.Document.Seconds(shot.Start), s.Document.Seconds(shot.Start + shot.Length - 1)));
         Refresh();
     }
 
@@ -88,32 +96,53 @@ internal sealed partial class MainWindow
         shotY = Input("ShotY", (s, text) => s with { Y = (float)Parse(text) });
         firstShot = Btn("배치 A", () => PickShot(0));
         secondShot = Btn("배치 B", () => PickShot(1));
+        pairButtons = Across(firstShot, secondShot);
+        editCycle = Btn("키", () => Change(Session.OpenCycle), "현재 반복 시각의 원본 키 편집");
         resetSlot = Btn("원본 그림 복원", () => Change(() => Session.UpdateShot(Session.CurrentShot with { Picture = null })));
-        var fields = Rows("40,36,34,36,30,34,36,34,31,35,35,39",
-            Line("*,Auto", Label("배치 편집", Ink, 16, true), Across(firstShot, secondShot)),
+        trimIn = Input("ShotTrimIn", (s, text) => s.Trim(true, Frames(text) - s.TrimIn));
+        trimOut = Input("ShotTrimOut", (s, text) => s.Trim(false, Frames(text) - s.TrimOut));
+        uniform = Btn("전체 비례", () => Change(() => Session.UpdateShot(Session.CurrentShot with { Uniform = true })),
+            "진입과 퇴장을 포함한 전체 원본의 속도를 변경합니다.");
+        protect = Btn("유지 연장", () => Change(() => Session.UpdateShot(Session.CurrentShot with { Uniform = false })),
+            "진입 8f와 퇴장 6f의 속도를 고정합니다.");
+        var fields = Rows("36,36,36,36,28,36,36,36,38,32,34,28,36,34",
+            Line("*,Auto", Label("배치 편집", Ink, 16, true), shotChoices),
             Line("48,*", Label("이름", Quiet), shotName),
-            Line("*,Auto", Label("시간", Ink, 14, true), Label("프레임  ·  최소 14", Quiet, 12)),
+            Line("*,5,*", protect, new Border(), uniform),
             Line("41,*,12,41,*", Label("시작", Quiet), shotStart, new Border(), Label("길이", Quiet), shotLength),
             shotBreakdown,
-            Line("*,Auto", Label("위치 보정", Ink, 14, true), Label("px", Quiet)),
+            Line("55,*,10,55,*", Label("앞 트림", Quiet, 12), trimIn, new Border(), Label("뒤 트림", Quiet, 12), trimOut),
+            Line("62,*,4,34", Label("유지 반복", Quiet, 12), cyclePicker, new Border(), editCycle),
+            Line("*,5,*", Btn("배치 복제", () => Change(Session.DuplicateShot)), new Border(),
+                Across(Btn("↑", () => Change(() => Session.MoveLane(-1)), "이전 트랙으로"), Btn("↓", () => Change(() => Session.MoveLane(1)), "다음 트랙으로"),
+                    Btn("삭제", () => Change(Session.RemoveShot), "현재 배치 삭제"))),
+            Line("*,6,*", Btn("착지 예제 열기", () => _ = OpenLanding(), "원화 등록점과 곡선 편집 예제", Active, Accent),
+                new Border(), Btn("합성 예제 열기", () => _ = OpenComposite(), "알파 매트와 효과 순서", Active, Accent)),
+            Line("*,Auto", Label("위치와 그림", Ink, 14, true), Label("px", Quiet)),
             Line("26,*,12,26,*", Label("X", Quiet), shotX, new Border(), Label("Y", Quiet), shotY),
-            Label("그림 슬롯", Ink, 14, true), shotSlot,
+            shotSlot,
             Line("*,6,*", Btn("PNG 교체", () => _ = Import(PictureEdit.Shot)), new Border(), Btn("그림 목록", () => _ = PickSprite())),
-            resetSlot, Line("*,6,*", Btn("착지 예제 열기", () => _ = OpenLanding(), "원화 등록점과 곡선 편집 예제", Active, Accent),
-                new Border(), Btn("합성 예제 열기", () => _ = OpenComposite(), "알파 매트와 효과 순서", Active, Accent)));
-        var inspectorArea = Box(new ScrollViewer { Content = new StackPanel { Children = { fields, instanceEffects } } }, SurfaceColor, 16, 8);
-        var monitor = Rows("42,*", Box(Line("*,Auto", Across(Label("공유 원본", Accent, 12, true), sourceInfo),
-            Label("선택한 배치만 수정됩니다", Quiet, 12)), Deep, 16), shotStage);
+            resetSlot);
+        placementProperties = new StackPanel { Children = { fields, instanceEffects } };
+        var inspectorArea = Box(trackInspector, SurfaceColor, 14, 8);
+        screenTab = Btn("화면 트랙", ToggleScreen, "화면 전환과 단일 화면 효과");
+        var monitor = Rows("42,*", Box(Line("*,Auto", sourceInfo,
+            Across(Btn("편집 예제", () => _ = OpenSequence(), "세 배치와 24f 전환", Active, Accent), screenTab)), Deep, 16), shotStage);
         shotPlay = Btn("▶  재생", TogglePlay, "Space", "#D2DFF1", Deep);
         shotPlay.Width = 75;
         shotLoop = Btn("반복", () => { repeat = !repeat; Sample(); });
         shotFrame = Field("", value => Session.Seek(Frames(value) / (double)Session.Fps), true);
         shotFrame.Name = "ShotFrame";
         shotFrame.Width = 70;
-        var bar = Line("170,Auto,*,Auto", Label("배치 타임라인", Ink, 14, true),
+        var snap = Btn("스냅", () => { shots.Snap = !shots.Snap; Sample(); }, "재생 헤드와 다른 배치의 양 끝 및 마커에 맞춤");
+        snap.Click += (_, _) => Highlight(snap, shots.Snap);
+        Highlight(snap, shots.Snap);
+        var trim = Btn("트림", () => shots.TrimEdges = !shots.TrimEdges, "오른쪽 끝을 끌어 속도를 유지하며 잘라냅니다. Ctrl로 일시 전환");
+        trim.Click += (_, _) => Highlight(trim, shots.TrimEdges);
+        var bar = Line("170,Auto,*,Auto", Across(Label("배치", Ink, 14, true), snap, trim),
             Across(Label("장면", Quiet), shotFrame), shotTime,
             Across(Btn("처음", () => Jump(0)), Btn("◀", () => Step(-1)), shotPlay, Btn("▶", () => Step(1)), shotLoop));
-        return Rows("*,44,162", Line("*,2,294", monitor, new Border(), inspectorArea), Box(bar, SurfaceColor, 16), shots);
+        return Rows("*,44,Auto", Line("*,2,308", monitor, new Border(), inspectorArea), Box(bar, SurfaceColor, 16), shots);
     }
 
     private void RefreshShots()
@@ -121,16 +150,47 @@ internal sealed partial class MainWindow
         var s = Session;
         var pair = s.Data.Arrangement!;
         var current = s.CurrentShot;
-        var a = current == pair.Shots[0];
-        Highlight(firstShot, a);
-        Highlight(secondShot, !a);
-        sourceInfo.Text = $"   {s.Document.Clips[0].Name}    /    {s.Document.Clips[0].Duration * s.Fps:0.##}f    ·    {s.Fps} fps    ·    2곳 사용";
+        if (pair.Screen == null) EditingScreen = false;
+        shots.FitLanes();
+        screenTab.Content = EditingScreen ? "배치 속성" : pair.Screen == null ? "+ 화면 트랙" : "화면 트랙";
+        Highlight(screenTab, EditingScreen);
+        sourceInfo.Text = $"{s.Document.Clips[0].Name}    /    {s.Document.Clips[0].Duration * s.Fps:0.##}f    ·    {s.Fps} fps    ·    {pair.Shots.Length}곳 사용";
+        var content = EditingScreen ? screenProperties : placementProperties;
+        if (trackInspector.Content != content)
+        {
+            trackInspector.Content = content;
+            trackInspector.Offset = default;
+        }
+        if (EditingScreen) { BuildScreenInspector(); return; }
+        int index = Array.IndexOf(pair.Shots, current);
+        if (pair.Shots.Length == 2)
+        {
+            Highlight(firstShot, index == 0);
+            Highlight(secondShot, index == 1);
+            shotChoices.Content = pairButtons;
+        }
+        else
+        {
+            var list = Choice(pair.Shots.Select((shot, i) => $"{PlacementTimeline.NameOf(i)}   {shot.Name}").ToArray(), index, PickShot);
+            list.Width = 154;
+            shotChoices.Content = list;
+        }
+        Highlight(uniform, current.Uniform);
+        Highlight(protect, !current.Uniform);
+        trimIn.Text = Number(current.TrimIn);
+        trimOut.Text = Number(current.TrimOut);
+        var tracks = s.Document.Clips[0].Tracks.Where(t => t.Curve != null).Select(t => t.Channel).ToList();
+        string Title(Ked.Animation.Authoring.ChannelRef c) => s.Document.Nodes.Single(n => n.Id == c.Node).Name + " · " + Motion.Labels[c.Property];
+        cyclePicker.Content = Choice(["반복 없음", .. tracks.Select(Title)], current.Cycle == null ? 0 : tracks.IndexOf(current.Cycle) + 1,
+            i => Change(() => s.UpdateShot(s.CurrentShot with { Cycle = i == 0 ? null : tracks[i - 1] })));
         shotName.Text = current.Name;
         shotStart.Text = Number(current.Start);
         shotLength.Text = Number(current.Length);
         shotX.Text = Number(current.X);
         shotY.Text = Number(current.Y);
-        shotBreakdown.Text = $"진입 {Shot.Entry}f     +     유지 {current.Length - Shot.Minimum}f     +     퇴장 {Shot.Exit}f";
+        shotBreakdown.Text = current.Uniform
+            ? $"전체 속도  {s.Document.Clips[0].Duration * s.Fps * 100 / current.FullLength:0.##}%    ·    트림 전 {current.FullLength}f"
+            : $"진입 8f   +   유지 {current.FullLength - Shot.Minimum}f   +   퇴장 6f  =  {current.FullLength}f";
         resetSlot.IsEnabled = current.Picture != null;
         ShowInstanceEffects();
         var slot = s.Document.Nodes.Single(n => n.Id == pair.Slot);
@@ -140,14 +200,18 @@ internal sealed partial class MainWindow
     private void SampleShots()
     {
         var s = Session;
-        alert.IsVisible = s.Warning != null;
-        alert.Text = s.Warning ?? "";
+        var warning = s.Data.Arrangement!.Screen?.Warning ?? s.Warning;
+        alert.IsVisible = warning != null;
+        alert.Text = warning ?? "";
         shotPlay.Content = s.Player.Playing ? "Ⅱ  정지" : "▶  재생";
         Highlight(shotLoop, repeat);
         var shot = s.CurrentShot;
         double frame = s.Time * s.Fps;
         double local = frame - shot.Start;
         string mapping = local >= 0 && local < shot.Length ? $"배치  {local:0.##}f      원본  {s.SourceTime * s.Fps:0.##}f" : "선택한 배치 밖";
+        editCycle.IsEnabled = shot.Timing(s.Document).CycleSource(s.Time) != null;
+        if (EditingScreen) mapping = SampleScreen(frame);
+        else if (shot.Timing(s.Document).CycleSource(s.Time) is { } phase) mapping += $"      반복  {(phase * s.Fps - Shot.Entry):0.##}/12f";
         if (!shotFrame.IsFocused) shotFrame.Text = Number(Math.Round(frame));
         shotTime.Text = $"   /   {s.Duration * s.Fps:0}f        {mapping}";
         shotStage.InvalidateVisual();

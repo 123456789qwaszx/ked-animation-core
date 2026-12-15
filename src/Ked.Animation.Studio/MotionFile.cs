@@ -84,9 +84,16 @@ internal static class MotionFile
 {
     private sealed record ImageEntry(string id, byte[] png);
     private sealed record Project(string format, JsonElement project, ImageEntry[] images, StudioData? studio = null);
-    internal static IEnumerable<string> Tokens(AnimationDocument d, StudioData? data) =>
+    private static IEnumerable<string> Plates(ScreenEdit? screen, bool runtime)
+    {
+        if (screen == null) yield break;
+        if (screen.Before != "") yield return screen.Before;
+        if (screen.After != "" && (!runtime || screen.Mode == ScreenMode.Cover)) yield return screen.After;
+    }
+
+    internal static IEnumerable<string> Tokens(AnimationDocument d, StudioData? data, bool runtime = false) =>
         PictureBank.Used(d).Concat((data?.Arrangement?.Shots ?? []).SelectMany(s => new[] { s.Picture, s.DetailPicture })
-            .OfType<string>().Where(id => id != Motion.Solid)).Distinct();
+            .OfType<string>().Where(id => id != Motion.Solid)).Concat(Plates(data?.Arrangement?.Screen, runtime)).Distinct();
 
     private static IEnumerable<string> Used(AnimationDocument d, StudioData? data) =>
         Tokens(d, data).Select(id => data?.Art.GetValueOrDefault(id)?.Hash ?? id)
@@ -102,6 +109,8 @@ internal static class MotionFile
         Used(d, data).Select(id => new ImageEntry(id, bank[id].Png)).ToArray();
 
     private static string Format(StudioData? data) => data == null ? "ked-motion-project/1" :
+        data.Arrangement is { } a && (a.Screen != null || a.Shots is not { Length: 2 } ||
+            a.Shots.Any(s => s == null || s.TrimIn != 0 || s.TrimOut != 0 || s.Uniform || s.Cycle != null)) ? "ked-motion-project/6" :
         data.Mixing?.Count > 0 || data.Arrangement?.DetailSlot != null ? "ked-motion-project/5" :
         data.Art?.Count > 0 ? "ked-motion-project/4" :
         data.Arrangement == null ? "ked-motion-project/2" : "ked-motion-project/3";
@@ -140,15 +149,19 @@ internal static class MotionFile
     }
 
     // Unity's JsonUtility reads public fields. Keep the core JSON opaque to that serializer.
-    public static byte[] Export(AnimationDocument d, PictureBank bank, StudioData? data = null)
+    public static byte[] Export(AnimationDocument d, PictureBank bank, StudioData? data = null, bool screenOnly = false)
     {
         Motion.Validate(d);
+        if (data?.Arrangement?.Screen?.Warning is { } warning) throw new InvalidDataException(warning);
         var asset = d.Compile();
         var original = data?.Validate(d, asset);
-        var placed = data?.Arrangement is { } arrangement ? ArrangementCompiler.Build(d, data, arrangement) : null;
+        var placed = screenOnly ? ArrangementCompiler.ScreenOnly(d, data?.Arrangement?.Screen ??
+            throw new InvalidDataException("화면 트랙을 추가하세요.")) :
+            data?.Arrangement is { } arrangement ? ArrangementCompiler.Build(d, data, arrangement) : null;
         var animation = AnimationJson.Serialize(placed?.Asset ?? asset);
         ValidatePictures(d, bank, data);
-        var images = Tokens(d, data).Select(id => new ImageEntry(id, bank.RenderPng(id, data))).ToArray();
+        var tokens = screenOnly ? Plates(data?.Arrangement?.Screen, true).Distinct() : Tokens(d, data, runtime: true);
+        var images = tokens.Select(id => new ImageEntry(id, bank.RenderPng(id, data))).ToArray();
         if ((placed?.Layout ?? original)?.Composition is { Length: > 0 } composition)
             return JsonSerializer.SerializeToUtf8Bytes(new { format = "ked-motion/3", animation, images,
                 layout = placed?.Links ?? data!.RenderLinks(d), composition }, new JsonSerializerOptions { IncludeFields = true });

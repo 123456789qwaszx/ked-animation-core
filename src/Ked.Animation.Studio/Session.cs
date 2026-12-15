@@ -6,7 +6,7 @@ namespace Ked.Animation.Studio;
 
 internal sealed partial class Session : IDisposable
 {
-    private sealed record Cursor(string[] Nodes, string Channel, string[] Channels, double Time, string[] Keys, bool Arranging, string? ShotId);
+    private sealed record Cursor(string[] Nodes, string Channel, string[] Channels, double Time, string[] Keys, bool Arranging, string? ShotId, int? CycleIndex);
     private sealed record Snapshot(string Animation, string Studio);
     private sealed record Revision(Snapshot State, Cursor Cursor);
     private readonly List<Revision> past = [], future = [];
@@ -103,7 +103,7 @@ internal sealed partial class Session : IDisposable
         saved = committed;
     }
 
-    private Cursor Capture() => new([.. SelectedIds], Property, [.. Channels], Time, [.. Selection], Arranging, shotId);
+    private Cursor Capture() => new([.. SelectedIds], Property, [.. Channels], Time, [.. Selection], Arranging, shotId, cycleIndex);
 
     public void Edit(Action<AnimationDocument> change) => EditScene((d, _) => change(d));
 
@@ -152,6 +152,7 @@ internal sealed partial class Session : IDisposable
         if (cursor.Arranging != Arranging) In = 0;
         Arranging = cursor.Arranging;
         shotId = cursor.ShotId;
+        cycleIndex = cursor.CycleIndex;
         if (Solo != null && !meta.Links.ContainsKey(Solo)) Solo = null;
         Document = next;
         Data = meta;

@@ -6,9 +6,16 @@ namespace Ked.Animation.Studio;
 
 // Studio edits whole frames. The exported animation and its two clocks use seconds.
 internal sealed record Shot(string Id, string Name, int Start, int Length, float X, float Y, string? Picture = null,
-    string? DetailPicture = null, EffectOverride[]? Effects = null)
+    string? DetailPicture = null, EffectOverride[]? Effects = null,
+    int TrimIn = 0, int TrimOut = 0, bool Uniform = false, ChannelRef? Cycle = null)
 {
     public const int Entry = 8, Exit = 6, Minimum = Entry + Exit;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int FullLength => checked(Length + TrimIn + TrimOut);
+    public Shot Trim(bool left, int frames) => left
+        ? this with { Start = checked(Start + frames), Length = checked(Length - frames), TrimIn = checked(TrimIn + frames) }
+        : this with { Length = checked(Length - frames), TrimOut = checked(TrimOut + frames) };
+
     public string Target(string sourceId) => Id + "_" + sourceId;
     public static Shot Create(string name, int length, int start = 0) =>
         new(Guid.NewGuid().ToString("N"), name, start, length, 0, 0);
@@ -16,34 +23,7 @@ internal sealed record Shot(string Id, string Name, int Start, int Length, float
     public ShotTime Timing(AnimationDocument source) => new(this, source.FramesPerSecond, source.Clips[0].Duration);
 }
 
-internal readonly record struct ShotTime(Shot Shot, int Fps, double SourceDuration)
-{
-    public double Start => (double)Shot.Start / Fps;
-    public double Length => (double)Shot.Length / Fps;
-    public double Entry => (double)Shot.Entry / Fps;
-    public double Exit => (double)Shot.Exit / Fps;
-    public double Middle => (double)(Shot.Length - Shot.Minimum) / Fps;
-    public double SourceMiddle => SourceDuration - Entry - Exit;
-
-    public double ToSource(double host)
-    {
-        double elapsed = Math.Clamp(host - Start, 0, Length);
-        // At a collapsed hold the incoming exit owns the shared frame.
-        if (elapsed >= Length - Exit - 1e-10) return SourceDuration - (Length - elapsed);
-        if (elapsed <= Entry) return elapsed;
-        return Entry + (elapsed - Entry) * SourceMiddle / Middle;
-    }
-
-    public double ToHost(double source)
-    {
-        source = Math.Clamp(source, 0, SourceDuration);
-        if (source <= Entry) return Start + source;
-        if (source >= SourceDuration - Exit) return Start + Length - (SourceDuration - source);
-        return Start + Entry + (source - Entry) * Middle / SourceMiddle;
-    }
-}
-
-internal sealed record Arrangement(string ClipId, string Slot, Shot[] Shots, string? DetailSlot = null)
+internal sealed record Arrangement(string ClipId, string Slot, Shot[] Shots, string? DetailSlot = null, ScreenEdit? Screen = null)
 {
     public void Validate(AnimationDocument source)
     {
@@ -53,11 +33,22 @@ internal sealed record Arrangement(string ClipId, string Slot, Shot[] Shots, str
             throw new InvalidDataException("배치가 참조하는 원본 클립과 그림 슬롯을 유지하세요.");
         if (source.Clips[0].Duration * source.FramesPerSecond <= Shot.Minimum + 1e-8)
             throw new InvalidDataException("공유 원본은 진입 8f와 퇴장 6f 사이에 유지 구간이 필요합니다.");
-        if (Shots is not { Length: 2 } || Shots.Any(s => s == null || !Guid.TryParseExact(s.Id, "N", out _) ||
+        if (Shots is not { Length: > 0 } || Shots.Any(s => s == null || !Guid.TryParseExact(s.Id, "N", out _) ||
             string.IsNullOrWhiteSpace(s.Name) || !float.IsFinite(s.X) || !float.IsFinite(s.Y) ||
-            s.Start < 0 || s.Length < Shot.Minimum || (long)s.Start + s.Length > 3600L * source.FramesPerSecond ||
-            s.Picture is "" || s.DetailPicture is "" || s.DetailPicture != null && DetailSlot == null) || Shots[0].Id == Shots[1].Id)
-            throw new InvalidDataException("두 배치의 ID와 시작·길이를 확인하세요. 최소 14f, 장면 최대 1시간입니다.");
+            s.Start < 0 || s.Length <= 0 || s.TrimIn < 0 || s.TrimOut < 0 ||
+            (long)s.Start + s.Length > 3600L * source.FramesPerSecond ||
+            (long)s.Length + s.TrimIn + s.TrimOut > 3600L * source.FramesPerSecond ||
+            s.Picture is "" || s.DetailPicture is "" || s.DetailPicture != null && DetailSlot == null) || Shots.Select(s => s.Id).Distinct().Count() != Shots.Length)
+            throw new InvalidDataException("배치의 ID와 시작·길이·트림을 확인하세요. 최소 1f, 장면 최대 1시간입니다.");
+        foreach (var shot in Shots)
+        {
+            if (!shot.Uniform && shot.FullLength < Shot.Minimum)
+                throw new InvalidDataException("진입과 퇴장에 14f가 필요합니다. 전체 비례를 선택하면 더 짧게 압축할 수 있습니다.");
+            if (shot.Cycle is { } c && (source.Track(c.Node, c.Property)?.Curve == null ||
+                source.Clips[0].Duration * source.FramesPerSecond < Shot.Minimum + ShotTime.Period - 1e-8))
+                throw new InvalidDataException("12f 반복에는 키가 있는 숫자 채널과 26f 이상 원본이 필요합니다.");
+        }
+        Screen?.Validate(source);
     }
 
     public Arrangement Replace(Shot shot)
@@ -72,7 +63,7 @@ internal sealed record ArrangementPreview(AnimationAsset Asset, VisualLink[] Lin
     public SceneLayout Layout { get; } = new(Asset.Rig.Nodes, Links, Composition);
 }
 
-internal static class ArrangementCompiler
+internal static partial class ArrangementCompiler
 {
     // Keep the editable document on the source clock. Preview and export use this same projection.
     public static ArrangementPreview Build(AnimationDocument source, StudioData data, Arrangement arrangement)
@@ -94,7 +85,7 @@ internal static class ArrangementCompiler
             root.Rest["position.y"] = shot.Y;
             root.Rest["opacity"] = 0;
             result.Nodes.Add(root);
-            links.Add(new() { node = root.Id });
+            links.Add(new() { node = root.Id, group = arrangement.Screen == null ? "" : ScreenEdit.Stage });
             foreach (var node in source.Nodes)
             {
                 string id = shot.Target(node.Id);
@@ -123,6 +114,7 @@ internal static class ArrangementCompiler
             result.Clips.Add(visibility);
             layer.Placements.Add(new() { ClipId = visibility.Id, Start = time.Start });
         }
+        if (arrangement.Screen is { } screen) AddScreen(result, links, composition, screen, arrangement.Shots.Max(s => s.Start + s.Length));
         var asset = result.Compile();
         CompositeLayer.CheckChannels([.. composition], asset.Rig.RestPose());
         return new(asset, [.. links], [.. composition]);
@@ -135,20 +127,36 @@ internal static class ArrangementCompiler
             clip.Tracks.Select(track => track.Channel).Where(c => c.Property != "sprite" ||
                 !(c.Node == arrangement.Slot && t.Shot.Picture != null ||
                   c.Node == arrangement.DetailSlot && t.Shot.DetailPicture != null)).ToList();
-        void Segment(double offset, double length, double from, double to, double speed = 1)
+        // Intersect after retiming. A trim keeps the speed and the phase of the uncut shot.
+        void Segment(double at, double end, double from, double to)
         {
+            double left = Math.Max(t.Start, at), right = Math.Min(t.End, end);
+            if (right - left <= 1e-10) return;
+            double speed = (to - from) / (end - at);
             layer.Placements.Add(new()
             {
-                ClipId = clip.Id, Start = t.Start + offset, Length = length, Speed = speed,
-                Targets = targets, Mask = mask, SourceIn = from, SourceOut = to
+                ClipId = clip.Id, Start = left, Length = right - left, Speed = speed,
+                Targets = targets, Mask = mask,
+                SourceIn = from + (left - at) * speed, SourceOut = to - (end - right) * speed
             });
         }
 
-        // Override tracks share their endpoint values. At zero hold the exit is applied last.
-        Segment(0, t.Entry, 0, t.Entry);
-        if (t.Middle > 0)
-            Segment(t.Entry, t.Middle, t.Entry, t.SourceDuration - t.Exit, t.SourceMiddle / t.Middle);
-        Segment(t.Length - t.Exit, t.Exit, t.SourceDuration - t.Exit, t.SourceDuration);
+        Segment(t.Origin, t.Hold, 0, t.Entry);
+        Segment(t.Hold, t.Leave, t.Entry, t.SourceDuration - t.Exit);
+        if (t.Shot.Cycle is { } cycle && Math.Min(t.End, t.Leave) > Math.Max(t.Start, t.Hold) + 1e-10)
+        {
+            // The masked pass has no markers. Keep the last loop seam even if a trim hid it.
+            double period = (double)ShotTime.Period / t.Fps;
+            double seam = t.Hold + Math.Max(0, Math.Floor((t.Start - t.Hold) / period)) * period;
+            layer.Placements.Add(new()
+            {
+                ClipId = clip.Id, Start = seam, Length = Math.Min(t.End, t.Leave) - seam,
+                Playback = PlaybackMode.Loop, Targets = targets, Mask = [cycle],
+                SourceIn = t.Entry, SourceOut = t.Entry + period
+            });
+        }
+        // At a shared endpoint the exit pose wins, including a collapsed or partial cycle.
+        Segment(t.Leave, t.Finish, t.SourceDuration - t.Exit, t.SourceDuration);
     }
 
     private static ClipDocument VisibilityClip(ClipDocument source, ShotTime t)
@@ -156,11 +164,14 @@ internal static class ArrangementCompiler
         // Source ranges include both endpoints. Schedule each marker once per shot, outside the split.
         var clip = new ClipDocument { Id = t.Shot.Id + "_visibility", Duration = t.Length };
         foreach (var marker in source.Markers)
+        {
+            if (!t.Includes(marker.Time)) continue;
             clip.Markers.Add(new()
             {
                 Name = marker.Name, Payload = marker.Payload,
                 Time = Math.Clamp(t.ToHost(marker.Time) - t.Start, 0, t.Length)
             });
+        }
         clip.Tracks.Add(new TrackDocument
         {
             Channel = new(t.Shot.Id, "opacity"),
