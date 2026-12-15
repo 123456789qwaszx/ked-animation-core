@@ -20,10 +20,14 @@ public class RigTests
     {
         var rest = new Pose
         {
-            [Angle] = 90, [Scale] = 2,
-            [new("root", "pivot.x")] = 1, [new("root", "position.z")] = 7,
-            [new("root", "opacity")] = .5f, [new("image", "position.x")] = 3,
-            [new("image", "opacity")] = .6f, [new("image", "drawOrder")] = 9
+            [Angle] = 90,
+            [Scale] = 2,
+            [new("root", "pivot.x")] = 1,
+            [new("root", "position.z")] = 7,
+            [new("root", "opacity")] = .5f,
+            [new("image", "position.x")] = 3,
+            [new("image", "opacity")] = .6f,
+            [new("image", "drawOrder")] = 9
         };
         var rig = new Rig(new RigNode[] { new("image", "root"), new("root") }, rest);
         var frame = rig.CreateFrame();

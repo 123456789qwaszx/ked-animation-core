@@ -21,10 +21,18 @@ namespace Ked.Animation.Core
                 case "orientation":
                     if (kind != ValueKind.Rotation) throw new ArgumentException("Expected rotation on " + Name);
                     break;
-                case "position.x": case "position.y": case "position.z":
-                case "scale.x": case "scale.y": case "scale.z":
-                case "rotation.x": case "rotation.y": case "rotation.z":
-                case "pivot.x": case "pivot.y": case "pivot.z":
+                case "position.x":
+                case "position.y":
+                case "position.z":
+                case "scale.x":
+                case "scale.y":
+                case "scale.z":
+                case "rotation.x":
+                case "rotation.y":
+                case "rotation.z":
+                case "pivot.x":
+                case "pivot.y":
+                case "pivot.z":
                 case "opacity":
                     if (kind != ValueKind.Number) throw new ArgumentException("Expected number on " + Name + "." + property);
                     break;

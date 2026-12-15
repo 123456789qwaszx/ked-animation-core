@@ -50,8 +50,13 @@ namespace Ked.Animation.Core
             After = curve.After.ToString(),
             Keys = curve.Keys.Select(k => new CurveKeyData
             {
-                Input = k.Input, Value = k.Value, Mode = k.Mode.ToString(),
-                InSlope = k.InSlope, OutSlope = k.OutSlope, InWeight = k.InWeight, OutWeight = k.OutWeight
+                Input = k.Input,
+                Value = k.Value,
+                Mode = k.Mode.ToString(),
+                InSlope = k.InSlope,
+                OutSlope = k.OutSlope,
+                InWeight = k.InWeight,
+                OutWeight = k.OutWeight
             }).ToArray()
         };
 
@@ -84,23 +89,32 @@ namespace Ked.Animation.Core
 
         private static ClipData WriteClip(AnimationClip clip) => new ClipData
         {
-            Name = clip.Name, Duration = clip.Duration,
+            Name = clip.Name,
+            Duration = clip.Duration,
             Tracks = clip.Tracks.Select(t => new TrackData
             {
-                Id = WriteId(t.Id), Mode = t.Mode.ToString(),
+                Id = WriteId(t.Id),
+                Mode = t.Mode.ToString(),
                 Curve = t.Curve == null ? null : WriteCurve(t.Curve),
                 Keys = t.Curve != null ? null : t.Keys.Select(k =>
                     new ValueKeyData { Time = k.Time, Value = WriteValue(k.Value) }).ToArray()
             }).ToArray(),
             Markers = clip.Markers.Select(m => new MarkerData
-                { Time = m.Time, Name = m.Name, Payload = m.Payload }).ToArray()
+            { Time = m.Time, Name = m.Name, Payload = m.Payload }).ToArray()
         };
 
         private static LayerData WriteLayer(AnimationLayer layer) => new LayerData
         {
-            Clip = layer.Clip.Name, Start = layer.Start, Length = layer.Length, Speed = layer.Speed,
-            Playback = layer.PlaybackMode.ToString(), Weight = layer.Weight, FadeIn = layer.FadeIn,
-            FadeOut = layer.FadeOut, HoldEnd = layer.HoldEnd, Mode = layer.Mode?.ToString(),
+            Clip = layer.Clip.Name,
+            Start = layer.Start,
+            Length = layer.Length,
+            Speed = layer.Speed,
+            Playback = layer.PlaybackMode.ToString(),
+            Weight = layer.Weight,
+            FadeIn = layer.FadeIn,
+            FadeOut = layer.FadeOut,
+            HoldEnd = layer.HoldEnd,
+            Mode = layer.Mode?.ToString(),
             WeightCurve = layer.WeightCurve == null ? null : WriteCurve(layer.WeightCurve),
             Mask = layer.Mask?.Select(WriteId).ToArray()
         };
