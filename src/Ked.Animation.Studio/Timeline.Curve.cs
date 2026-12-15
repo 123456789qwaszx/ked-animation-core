@@ -6,6 +6,20 @@ namespace Ked.Animation.Studio;
 
 internal sealed partial class Timeline
 {
+    internal sealed record CurveSnapshot(string Label, string Node, string Property, FloatCurve Curve);
+    internal CurveSnapshot? Reference { get; private set; }
+    internal void ClearReference() => Reference = null;
+    internal void ToggleReference()
+    {
+        if (Reference != null) { ClearReference(); return; }
+        if (S.Track?.Curve is not { } curve) throw new InvalidOperationException("숫자 곡선을 선택하세요.");
+        Reference = new(S.Selected.Name + " / " + Motion.Labels[S.Property], S.NodeId, S.Property, curve.Build());
+    }
+
+    internal IEnumerable<TrackDocument> Comparisons() => S.Display.Clips[0].Tracks.Where(t =>
+        t.Channel.Node == S.NodeId && t.Channel.Property != S.Property && t.Curve != null &&
+        (S.Channels.Count == 0 || S.Channels.Contains(t.Channel.Property)));
+
     private static (double min, double span) Extent(FloatCurve curve)
     {
         double min = curve.Keys.Min(k => k.Value), max = curve.Keys.Max(k => k.Value);
@@ -30,6 +44,14 @@ internal sealed partial class Timeline
         if (viewChannel != channel) { viewChannel = channel; valueZoom = 1; valuePan = 0; }
         // The pointer-to-value mapping stays fixed until the edit is committed.
         var (min, span) = Extent(original.Build());
+        bool same = Reference?.Node == S.NodeId && Reference.Property == S.Property;
+        if (same)
+        {
+            var baseline = Extent(Reference!.Curve);
+            var max = Math.Max(min + span, baseline.min + baseline.span);
+            min = Math.Min(min, baseline.min);
+            span = max - min;
+        }
         double center = min + (.5 + valuePan) * span;
         low = (float)(center - .55 * span / valueZoom);
         high = (float)(center + .55 * span / valueZoom);
@@ -52,20 +74,35 @@ internal sealed partial class Timeline
         }
         canvas.Save();
         canvas.ClipRect(new(Left - 8, Top, (float)Right + 8, h));
-        var tracks = S.Display.Clips[0].Tracks;
+        if (Reference != null)
+        {
+            var basis = same ? (min, span) : Extent(Reference.Curve);
+            using var dash = SKPathEffect.CreateDash([7, 5], 0);
+            pen.PathEffect = dash;
+            Trace(Reference.Curve, basis.min, basis.span, "#F8CE77", 1.8f);
+            pen.PathEffect = null;
+        }
         var doc = S.Display.Track(S.NodeId, S.Property)!.Curve!;
         var solved = doc.Build();
         var legend = new List<(string label, string color)>();
         if (Compare)
         {
             string[] palette = ["#d29afa", "#88baff", "#efaa75", "#f58ca1"];
-            foreach (var t in tracks.Where(t => t.Channel.Node == S.NodeId && t.Channel.Property != S.Property && t.Curve != null).Take(4))
+            foreach (var t in Comparisons())
             {
                 var other = t.Curve!.Build();
-                var (from, range) = Extent(other);
-                var color = palette[legend.Count];
+                var (from, range) = Extent(S.Document.Track(S.NodeId, t.Channel.Property)!.Curve!.Build());
+                var color = palette[legend.Count % palette.Length];
                 legend.Add((Motion.Labels[t.Channel.Property], color));
-                Trace(other, from, range, color, 1.1f);
+                Trace(other, from, range, color, 1.35f);
+                foreach (var key in t.Curve.Keys)
+                {
+                    float x = X(key.Input), y = Y(min + (key.Value - from) * span / range);
+                    if (x < Left || x > Right || y < Top || y > h) continue;
+                    canvas.DrawCircle(x, y, S.Selection.Contains(key.Id) ? 5 : 3.5f, Color(color));
+                    if (S.Selection.Contains(key.Id)) canvas.DrawCircle(x, y, 2, Color("#FFFFFF"));
+                    targets.Add(new(t.Channel.Property, [key.Id], key.Input, new(x, y)));
+                }
             }
         }
         Trace(solved, min, span, Accent, 2);
@@ -94,7 +131,8 @@ internal sealed partial class Timeline
         Text(Compare ? "비교 · 정규화" : "선택 키", 12, Top + 19, Muted);
         if (Compare)
         {
-            for (int i = 0; i < legend.Count; i++) Text(legend[i].label, 12, Top + 43 + i * 20, legend[i].color);
+            for (int i = 0; i < legend.Count && Top + 42 + i * 18 < h; i++)
+                Text(legend[i].label, 12, Top + 42 + i * 18, legend[i].color);
         }
         else if (doc.Keys.Find(k => S.Selection.Contains(k.Id)) is { } key)
         {

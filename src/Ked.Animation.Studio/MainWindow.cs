@@ -59,7 +59,7 @@ internal sealed partial class MainWindow : Window
         ghosts = Btn("잔상", () => { stage.Ghosts = !stage.Ghosts; Sample(); }, "직전과 다음 포즈 표시");
         trail = Btn("궤적", () => { stage.Trail = !stage.Trail; Sample(); }, "재생 구간의 이동 경로 표시");
         fit = Btn("", () => { stage.Fit(); Sample(); }, "캔버스를 화면에 맞춥니다.");
-        compare = Btn("곡선 비교", () => { timeline.Compare = !timeline.Compare; Sample(); }, "다른 채널 최대 4개를 정규화하여 비교합니다.");
+        compare = Btn("곡선 비교", () => { timeline.Compare = !timeline.Compare; Sample(); }, "Ctrl로 고른 채널을 정규화합니다. 선택 범위가 없으면 현재 노드의 숫자 곡선을 모두 표시합니다.");
         pin = Btn("시간 고정", () => { timeline.PinTime = !timeline.PinTime; Sample(); }, "켜면 키를 선택해도 재생 헤드는 유지됩니다. 더블 클릭으로 이동합니다.");
         markers = Btn("마커 연동", () => { Session.LinkMarkers = !Session.LinkMarkers; Sample(); },
             "와이프 키와 같은 시각의 covered, release를 함께 이동합니다.");

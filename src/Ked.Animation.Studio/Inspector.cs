@@ -270,6 +270,7 @@ internal sealed partial class MainWindow
 
     private void ShowKeyTools()
     {
+        UpdateCurveBar();
         keyTools.Children.Clear();
         var s = Session;
         var count = s.Selection.Count;

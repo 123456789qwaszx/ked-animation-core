@@ -36,7 +36,8 @@ internal sealed partial class MainWindow
             Box(time, SurfaceColor, 14), Across(Btn("처음", () => Jump(Session.In), "구간 처음"), Btn("◀", () => Step(-1), "이전 프레임"),
                 play, Btn("▶", () => Step(1), "다음 프레임"), loop, timing, auto, Btn("◇  키", Keyframe, "현재 속성에 키 기록   K")));
         var tools = Line("154,*", keyCount, keyTools);
-        var timelineArea = Rows("42,37,*", Box(transport), Box(tools, Deep), timeline);
+        curveTools = CurveBar();
+        var timelineArea = Rows("42,37,Auto,*", Box(transport), Box(tools, Deep), curveTools, timeline);
         var workspace = Rows("*,5,0.58*", Line("222,2,*,2,276", Box(scene, SurfaceColor, 8, 5), new Border(), viewport, new Border(), properties),
             new GridSplitter
             {

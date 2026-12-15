@@ -103,7 +103,7 @@ internal sealed partial class Timeline(MainWindow host) : Surface(host)
         }
         else
         {
-            drag = targets.Where(t => Math.Abs(t.Point.X - start.X) <= 8 && Math.Abs(t.Point.Y - start.Y) <= (t.Property == "sprite" ? row / 2 : 8))
+            drag = targets.AsEnumerable().Reverse().Where(t => Math.Abs(t.Point.X - start.X) <= 8 && Math.Abs(t.Point.Y - start.Y) <= (t.Property == "sprite" ? row / 2 : 8))
                 .MinBy(t => Math.Pow(t.Point.X - start.X, 2) + Math.Pow(t.Point.Y - start.Y, 2));
             if (drag == null && lanes.Any(l => l.Property == "sprite" && Math.Abs(l.Center - start.Y) < row / 2)
                 && start.X >= Left && start.X <= Right)

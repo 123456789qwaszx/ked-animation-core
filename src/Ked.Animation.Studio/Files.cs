@@ -182,6 +182,7 @@ internal sealed partial class MainWindow
         stage.Fit();
         timeline.Fit();
         timeline.Graph = timeline.Compare = false;
+        timeline.ClearReference();
         stage.Ghosts = stage.Trail = stage.PivotMode = false;
         stage.Guides = timeline.PinTime = true;
         Refresh();

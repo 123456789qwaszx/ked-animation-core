@@ -139,4 +139,66 @@ public sealed partial class WindowTests
         editor.Click("실행 취소");
         Assert.That(s.Data.Links[id], Is.EqualTo(link));
     }
+
+    [Test]
+    public void PinnedCurveKeepsItsPreviousShapeWhileEditingOnlyOneHandle()
+    {
+        using var editor = new Editor();
+        editor.Click("컷인 예제");
+        editor.Click("착지 예제 열기");
+        editor.Click("원본 편집 · 2곳");
+        var s = editor.Session;
+        var win = editor.Window;
+        var graph = editor.Find<Timeline>("Timeline");
+        void Choose(string property, bool extend)
+        {
+            var row = editor.Find<Button>("Channel_" + property);
+            var point = row.TranslatePoint(new Point(18, 12), win)!.Value;
+            editor.Drag(point, point, extend ? RawInputModifiers.Control : RawInputModifiers.None);
+        }
+        void Type(string field, string value)
+        {
+            var box = editor.Find<TextBox>(field);
+            Assert.That(box.IsEnabled, Is.True, field);
+            box.Focus();
+            box.Text = value;
+            win.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            win.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            editor.Draw();
+        }
+        Choose("rotation_z", false);
+        Choose("position_y", true);
+        Assert.That(s.Channels, Is.EquivalentTo(new[] { "position.y", "rotation.z" }));
+        var pt = graph.TranslatePoint(graph.At(.8, graph.RowY("position.y")), win)!.Value;
+        editor.Drag(pt, pt);
+        Assert.That(s.Selection.Count, Is.EqualTo(1));
+        editor.Click("곡선");
+        editor.Click("곡선 비교");
+        Assert.That(graph.Comparisons().Select(t => t.Channel.Property), Is.EqualTo(new[] { "rotation.z" }));
+        editor.Click("기준 고정");
+        var old = s.Document.Save();
+        var reference = graph.Reference!.Curve;
+        var at23 = reference.Evaluate(23d / 30);
+        var rotation = s.Document.Track(s.NodeId, "rotation.z")!.Curve!.Build().Evaluate(23d / 30);
+        var outgoing = s.Key!.OutMode;
+        Type("InSlope", "-640");
+        Type("InWeight", "0.48");
+        Assert.That(s.Key!.InSlope, Is.EqualTo(-640));
+        Assert.That(s.Key.InWeight, Is.EqualTo(.48));
+        Assert.That(s.Key.OutMode, Is.EqualTo(outgoing));
+        Assert.That(s.Key.OutWeight, Is.EqualTo(1d / 3));
+        Assert.That(s.Key.Value, Is.EqualTo(-55));
+        Assert.That(s.Track!.Curve!.Build().Evaluate(23d / 30), Is.Not.EqualTo(at23));
+        Assert.That(graph.Reference!.Curve.Evaluate(23d / 30), Is.EqualTo(at23));
+        Assert.That(s.Document.Track(s.NodeId, "rotation.z")!.Curve!.Build().Evaluate(23d / 30), Is.EqualTo(rotation));
+        editor.Click("전체");
+        editor.Draw("KED-Motion-CurveTools");
+        Type("InWeight", "1.5");
+        Assert.That(s.Key.InWeight, Is.EqualTo(.48));
+        editor.Click("실행 취소");
+        editor.Click("실행 취소");
+        Assert.That(s.Document.Save(), Is.EqualTo(old));
+        editor.Click("기준 해제");
+        Assert.That(graph.Reference, Is.Null);
+    }
 }
