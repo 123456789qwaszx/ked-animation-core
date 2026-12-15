@@ -64,7 +64,7 @@ internal sealed partial class MainWindow
         bool arrange = Session.Arranging;
         switchView.Content = arrange ? $"원본 편집 · {Session.Data.Arrangement!.Shots.Length}곳" : Session.Data.Arrangement == null ? "두 배치 만들기" : "배치 보기";
         shortcuts.Text = arrange ? "막대   이동     왼쪽   트림     오른쪽   길이     Ctrl   트림     Shift   스냅 해제     Esc   취소"
-            : "Space   재생     ←  →   프레임     K   키     F   선택 맞춤     Esc   취소";
+            : "Q W E R   도구     D   피벗     Space   재생     K   키     Esc   취소";
         var panel = arrange ? placementPanel : sourcePanel;
         if (editorBody.Content != panel) editorBody.Content = panel;
     }

@@ -53,7 +53,7 @@ internal sealed partial class MainWindow
                 Session.RequireWritable();
                 Session.Edit(d => Motion.RemoveNode(d, Session.NodeId));
             }), "선택 노드와 해당 키 삭제")));
-        var viewport = Rows("40,*", Box(Line("*,Auto", target, Across(axes, pivot, ghosts, trail, guides, fit)), Deep), stage);
+        var viewport = Rows("40,*", ViewportBar(), stage);
         var properties = Rows("40,*", Box(Line("*,Auto", Label("속성", Ink, 14, true), recording)),
             Box(new ScrollViewer { Content = inspector, Padding = new Thickness(0, 0, 5, 0) }, SurfaceColor, 10, 2));
         alert.Margin = new Thickness(0, 0, 15, 0);

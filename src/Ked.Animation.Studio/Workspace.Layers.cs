@@ -20,9 +20,26 @@ internal sealed partial class MainWindow
     private IPointer? layerPointer;
     private (string Target, Insertion Mode)? drop;
 
+    internal void RevealPickedLayer()
+    {
+        if (treeMode != 1 || Session.Arranging) return;
+        var session = Session;
+        string id = session.NodeId;
+        bool expanded = false;
+        for (var group = session.Data.Links[id].Group; group != ""; group = session.Data.Links[group].Group)
+            expanded |= session.Collapsed.Remove(group);
+        if (expanded) BuildHierarchy();
+        // Refresh rebuilds the rows. Scroll the current row only after it has a layout.
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (Session != session || session.NodeId != id || treeMode != 1 || session.Arranging) return;
+            layerRows.FirstOrDefault(item => item.Id == id).Row?.BringIntoView();
+        }, Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+
     private StackPanel LayerTools()
     {
-        search.TextChanged += (_, _) => { if (treeMode == 1) BuildHierarchy(); };
+        search.TextChanged += (_, _) => { if (!Session.Arranging && treeMode == 1) BuildHierarchy(); };
         solo = Btn("단독", () =>
         {
             Session.Solo = Session.Solo != null ? null : Session.NodeId;

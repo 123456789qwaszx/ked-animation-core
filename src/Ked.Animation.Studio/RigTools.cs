@@ -11,7 +11,7 @@ internal sealed partial class MainWindow
     private readonly TweenStrip tween;
     private readonly TextBlock scope = Label("", Accent, 12, true);
     private bool keepWorld = true;
-    private int treeMode;
+    private int treeMode = 1;
     private Button rigTab = null!, displayTab = null!, setsTab = null!;
     private string setName = "";
 
@@ -65,7 +65,7 @@ internal sealed partial class MainWindow
     {
         Button Tab(string text, int index) => Btn(text, () => { treeMode = index; BuildHierarchy(); });
         rigTab = Tab("변환", 0); displayTab = Tab("레이어", 1); setsTab = Tab("선택 세트", 2);
-        return Line("*,4,*,4,1.3*", rigTab, new Border(), displayTab, new Border(), setsTab);
+        return Line("*,4,*,4,1.3*", displayTab, new Border(), rigTab, new Border(), setsTab);
     }
 
     private void ShowSets()

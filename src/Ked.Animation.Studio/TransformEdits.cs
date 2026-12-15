@@ -28,6 +28,25 @@ internal sealed partial class Session
         return Vector2.TransformNormal(delta, inverse);
     }
 
+    public void RotateSelection(AnimationDocument d, float degrees)
+    {
+        RequireAllWritable();
+        foreach (string id in SelectedIds.Where(id => !HasSelectedParent(id)))
+            ApplyValues(d, id, new Dictionary<string, float> { ["rotation.z"] = Original(id, "rotation.z") + degrees });
+    }
+
+    public void ScaleSelection(AnimationDocument d, float x, float y)
+    {
+        RequireAllWritable();
+        foreach (string id in SelectedIds.Where(id => !HasSelectedParent(id)))
+        {
+            var values = new Dictionary<string, float>();
+            if (x != 1) values["scale.x"] = Original(id, "scale.x") * x;
+            if (y != 1) values["scale.y"] = Original(id, "scale.y") * y;
+            ApplyValues(d, id, values);
+        }
+    }
+
     public void MoveSelection(AnimationDocument d, Vector2 delta, bool snap, bool constrainToDrag = false)
     {
         RequireAllWritable();

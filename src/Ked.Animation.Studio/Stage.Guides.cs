@@ -73,9 +73,8 @@ internal sealed partial class Stage
         if (!S.Locked.Contains(id))
         {
             controlHits.Add(new(id, center, size, guide.Shape, angle));
-            if (id == S.NodeId)
+            if (id == S.NodeId && Mode == Tool.Free)
             {
-                if (!Busy) pivot = center;
                 canvas.DrawLine(0, -size, 0, -size - 19, paint);
                 canvas.DrawCircle(0, -size - 19, 4.5f, paint);
                 canvas.DrawRect(size - 3, size - 3, 7, 7, paint);
@@ -102,7 +101,7 @@ internal sealed partial class Stage
         path.AddRect(bounds);
         path.Transform(matrix);
         c.DrawPath(path, pen);
-        if (S.ReadOnly) return;
+        if (S.ReadOnly || Mode != Tool.Free) return;
         Point Screen(SKPoint point) => Center + new Vector(point.X * scale, point.Y * scale);
         pen.Style = SKPaintStyle.Fill;
         foreach (var corner in matrix.MapPoints([new(bounds.Left,bounds.Top),new(bounds.Right,bounds.Top),
@@ -126,14 +125,8 @@ internal sealed partial class Stage
             handles.Add((Tool.Rotate, Screen(knob)));
         }
         var center = matrix.MapPoint(S.Number("pivot.x"), -S.Number("pivot.y"));
-        if (PivotMode)
-        {
-            pen.Color = SKColor.Parse("#ffcb72");
-            handles.Add((Tool.Pivot, Screen(center)));
-        }
-        if (!Busy) pivot = Screen(center);
         pen.Style = SKPaintStyle.Stroke;
-        c.DrawCircle(center, (PivotMode ? 8 : 5) / scale, pen);
+        c.DrawCircle(center, 5 / scale, pen);
         c.DrawLine(center.X - 9 / scale, center.Y, center.X + 9 / scale, center.Y, pen);
         c.DrawLine(center.X, center.Y - 9 / scale, center.X, center.Y + 9 / scale, pen);
     }

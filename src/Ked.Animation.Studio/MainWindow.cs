@@ -24,7 +24,7 @@ internal sealed partial class MainWindow : Window
     private readonly StackPanel nodes = new() { Spacing = 3 };
     private readonly StackPanel inspector = new() { Spacing = 5 };
     private readonly Button undo, redo, play, loop, sheet, graph, auto, guides;
-    private readonly Button axes, pivot, ghosts, trail, compare, pin, markers, fit;
+    private readonly Button axes, ghosts, trail, compare, pin, markers, fit;
     private readonly TextBlock alert = Label("", Orange, 12, true);
     private readonly TextBlock count = Label("", Quiet, 12);
     private readonly TextBlock recording = Label("", Quiet, 12, true);
@@ -54,8 +54,7 @@ internal sealed partial class MainWindow : Window
             "기본 배치는 키 없는 속성만 수정합니다. 포즈 키는 변경한 속성을 현재 시각에 기록합니다.");
         auto.Width = 91;
         guides = Btn("가이드", () => { stage.Guides = !stage.Guides; Sample(); }, "조작점과 마스크 경계 표시");
-        axes = Btn("", () => { stage.ParentAxes = !stage.ParentAxes; Sample(); }, "Shift로 이동을 화면 축 또는 부모 축에 고정합니다.");
-        pivot = Btn("피벗", () => { stage.PivotMode = !stage.PivotMode; stage.Guides = true; Sample(); }, "십자선을 드래그하면 현재 그림 위치를 유지하며 피벗을 옮깁니다.");
+        axes = Btn("", () => { stage.ParentAxes = !stage.ParentAxes; Sample(); }, "이동 화살표와 Shift 이동에 적용합니다. 배율은 그림의 로컬 축을 사용합니다.");
         ghosts = Btn("잔상", () => { stage.Ghosts = !stage.Ghosts; Sample(); }, "직전과 다음 포즈 표시");
         trail = Btn("궤적", () => { stage.Trail = !stage.Trail; Sample(); }, "재생 구간의 이동 경로 표시");
         fit = Btn("", () => { stage.Fit(); Sample(); }, "캔버스를 화면에 맞춥니다.");
@@ -69,7 +68,11 @@ internal sealed partial class MainWindow : Window
         shots = new(this) { Name = "PlacementTimeline", ClipToBounds = true, Focusable = true };
         shotStage = new(this) { Name = "PlacementStage", Guides = false, IsHitTestVisible = false, ClipToBounds = true };
         Content = Workspace();
-        SizeChanged += (_, _) => time.IsVisible = Bounds.Width >= 1250;
+        SizeChanged += (_, _) =>
+        {
+            time.IsVisible = Bounds.Width >= 1250;
+            if (!Session.Arranging) ShowTool();
+        };
         AddHandler(KeyDownEvent, Shortcut, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         timer.Tick += (_, _) =>
         {
@@ -81,7 +84,7 @@ internal sealed partial class MainWindow : Window
         Closing += ClosingWindow;
         Closed += (_, _) => { timer.Stop(); Session.Dispose(); };
         Refresh();
-        Notify("그림을 끌어 이동하세요. 모서리로 배율을, 위쪽 원으로 회전을 조절합니다.");
+        Notify("자유   ·   그림 이동   ·   모서리 배율   ·   위쪽 원 회전   ·   우클릭으로 겹친 레이어 선택");
     }
 
     private void AddWipe() => Change(() =>
@@ -193,7 +196,6 @@ internal sealed partial class MainWindow : Window
         var s = Session;
         if (s.Arranging) { SampleShots(); return; }
         time.Text = $"{s.Time:0.000} s";
-        target.Text = s.Selected.Name + "    /    " + Motion.Labels[s.Property];
         ShowEditScope();
         play.Content = s.Player.Playing ? "Ⅱ  정지" : "▶  재생";
         alert.Text = s.Warning ?? "";
@@ -212,7 +214,7 @@ internal sealed partial class MainWindow : Window
         Highlight(axes, stage.ParentAxes);
         Highlight(ghosts, stage.Ghosts);
         Highlight(trail, stage.Trail);
-        Highlight(pivot, stage.PivotMode);
+        ShowTool();
         Highlight(pin, timeline.PinTime);
         Highlight(compare, timeline.Compare);
         Highlight(markers, s.LinkMarkers);
@@ -299,6 +301,7 @@ internal sealed partial class MainWindow : Window
             }
         }
         else if (Session.Arranging && e.Key is not (Key.Space or Key.Left or Key.Right or Key.Home or Key.End)) return;
+        else if (!Session.Arranging && ToolShortcut(e)) { e.Handled = true; return; }
         else switch (e.Key)
             {
                 case Key.Space: TogglePlay(); break;

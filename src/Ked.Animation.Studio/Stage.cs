@@ -7,8 +7,6 @@ namespace Ked.Animation.Studio;
 
 internal sealed partial class Stage(MainWindow host) : Surface(host)
 {
-    private sealed record Hit(string Id, SKMatrix Inverse, SKRect Local, SKRect Clip, SKBitmap? Bitmap, float Wipe);
-    private readonly List<Hit> hits = [];
     private float scale;
     public bool Guides { get; set; } = true;
     private float zoom = 1;
@@ -19,24 +17,13 @@ internal sealed partial class Stage(MainWindow host) : Surface(host)
     private static bool InsideWipe(SKPoint p, SKRect r, float wipe) =>
         .81f * (p.X - r.Left) / r.Width + .19f * (r.Bottom - p.Y) / r.Height < 1.09f * wipe - .03f;
 
-    private bool Contains(Hit hit, SKPoint p)
-    {
-        if (!hit.Clip.Contains(p) || composite?.Allows(hit.Id, p.X, p.Y) == false) return false;
-        var local = hit.Inverse.MapPoint(p);
-        var r = hit.Local;
-        if (!r.Contains(local) || !InsideWipe(local, r, hit.Wipe)) return false;
-        if (hit.Bitmap is not { } image) return true;
-        int x = Math.Clamp((int)((local.X - r.Left) / r.Width * image.Width), 0, image.Width - 1);
-        int y = Math.Clamp((int)((local.Y - r.Top) / r.Height * image.Height), 0, image.Height - 1);
-        return image.GetPixel(x, y).Alpha > 4;
-    }
-
     private static SKMatrix Project(Matrix4x4 world) => new(world.M11, -world.M21, world.M41,
         -world.M12, world.M22, -world.M42, 0, 0, 1);
 
     protected override void Paint(SKCanvas c, float width, float height)
     {
         hits.Clear();
+        activeVisible = false;
         c.Clear(SKColor.Parse("#10131a"));
         scale = Math.Max(.001f, Math.Min((width - 36) / Motion.Width, (height - 28) / Motion.Height)) * zoom;
         c.Translate(width / 2 + (float)pan.X, height / 2 + (float)pan.Y);
@@ -76,7 +63,7 @@ internal sealed partial class Stage(MainWindow host) : Surface(host)
             var m = Project(state.World);
             float w = Math.Max(0, Value(id, "size.x")), h = Math.Max(0, Value(id, "size.y"));
             var rect = new SKRect(-w / 2, -h / 2, w / 2, h / 2);
-            if (id == S.NodeId) { selected = m; bounds = rect; parentClip = clip; }
+            if (id == S.NodeId) { activeVisible = true; selected = m; bounds = rect; parentClip = clip; }
             float alpha = layer.Alpha * Math.Clamp(Value(id, "color.a", 1), 0, 1);
             float wipe = Math.Clamp(Value(id, "shader.wipe", 1), 0, 1);
             if (w > 0 && h > 0 && alpha > 0 && wipe > 0 && S.Player.Frame.Pose.TryGet(new(id, "sprite"), out var sprite)
@@ -137,7 +124,9 @@ internal sealed partial class Stage(MainWindow host) : Surface(host)
             }
         if (selected is not { } matrix) return;
         if (Ghosts || Trail) DrawReference(c, parentClip);
-        if (Guides && !S.Data.Guides.ContainsKey(S.NodeId)) DrawHandles(c, matrix, bounds, parentClip, stage);
+        if (!Guides) return;
+        if (!S.Data.Guides.ContainsKey(S.NodeId)) DrawHandles(c, matrix, bounds, parentClip, stage);
+        if (Mode is not (Tool.Free or Tool.Select) && !S.ReadOnly) DrawManipulator(c);
     }
 
     private static SKPath Wipe(SKRect r, float coverage)

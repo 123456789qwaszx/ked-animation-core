@@ -187,14 +187,15 @@ internal sealed partial class MainWindow
         EditingScreen = false;
         trackInspector.Offset = default;
         name = title;
-        treeMode = 0;
+        treeMode = next.Data.Guides.Count == 0 ? 1 : 0;
         search.Text = "";
         setName = "";
         stage.Fit();
         timeline.Fit();
         timeline.Graph = timeline.Compare = false;
         timeline.ClearReference();
-        stage.Ghosts = stage.Trail = stage.PivotMode = false;
+        stage.Ghosts = stage.Trail = stage.SelectionPinned = false;
+        stage.Mode = Stage.Tool.Free;
         stage.Guides = timeline.PinTime = true;
         Refresh();
         previous.Dispose();
