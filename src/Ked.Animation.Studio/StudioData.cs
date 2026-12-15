@@ -15,6 +15,8 @@ internal sealed class StudioData
 {
     public Dictionary<string, Links> Links { get; set; } = [];
     public Dictionary<string, Guide> Guides { get; set; } = [];
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Arrangement? Arrangement { get; set; }
     public List<SelectionSet> Sets { get; set; } = [];
     public string Save() => JsonSerializer.Serialize(this);
     public static StudioData Parse(string text) => JsonSerializer.Deserialize<StudioData>(text) ?? throw new InvalidDataException();
@@ -64,6 +66,7 @@ internal sealed class StudioData
                set.Channels.Any(p => string.IsNullOrEmpty(p) || !Motion.Labels.ContainsKey(p)) ||
                set.ActiveChannel != null && !set.Channels.Contains(set.ActiveChannel))
                 throw new InvalidDataException("선택 세트의 이름 또는 참조를 확인하세요.");
+        Arrangement?.Validate(d);
         return new SceneLayout(asset.Rig.Nodes, RenderLinks(d));
     }
 }

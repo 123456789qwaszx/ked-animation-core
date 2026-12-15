@@ -58,28 +58,37 @@ internal static class MotionFile
 {
     private sealed record ImageEntry(string id, byte[] png);
     private sealed record Project(string format, JsonElement project, ImageEntry[] images, StudioData? studio = null);
-    private static ImageEntry[] Entries(AnimationDocument d, PictureBank bank) =>
-        PictureBank.Used(d).Select(id => new ImageEntry(id, bank[id].Png)).ToArray();
+    private static IEnumerable<string> Used(AnimationDocument d, StudioData? data) =>
+        PictureBank.Used(d).Concat((data?.Arrangement?.Shots ?? []).Select(s => s.Picture)
+            .OfType<string>().Where(id => id != Motion.Solid)).Distinct();
+
+    private static ImageEntry[] Entries(AnimationDocument d, PictureBank bank, StudioData? data) =>
+        Used(d, data).Select(id => new ImageEntry(id, bank[id].Png)).ToArray();
 
     public static byte[] Save(AnimationDocument d, PictureBank bank, StudioData? data = null)
     {
         Motion.Validate(d);
         using var json = JsonDocument.Parse(d.Save());
         data?.Validate(d, d.Compile());
-        return JsonSerializer.SerializeToUtf8Bytes(new Project(data == null ? "ked-motion-project/1" : "ked-motion-project/2", json.RootElement, Entries(d, bank), data));
+        string format = data == null ? "ked-motion-project/1" :
+            data.Arrangement == null ? "ked-motion-project/2" : "ked-motion-project/3";
+        return JsonSerializer.SerializeToUtf8Bytes(new Project(format, json.RootElement, Entries(d, bank, data), data));
     }
 
     public static (AnimationDocument Document, PictureBank Pictures, StudioData Data) Read(byte[] bytes)
     {
         var file = JsonSerializer.Deserialize<Project>(bytes);
-        if (file?.images == null || file.format is not ("ked-motion-project/1" or "ked-motion-project/2") || (file.format == "ked-motion-project/2") != (file.studio != null))
+        if (file?.images == null || file.format is not ("ked-motion-project/1" or "ked-motion-project/2" or "ked-motion-project/3") ||
+            (file.format == "ked-motion-project/1") != (file.studio == null) ||
+            (file.format == "ked-motion-project/3") != (file.studio?.Arrangement != null))
             throw new InvalidDataException("편집용 .kedmotion 파일을 선택하세요.");
         var d = AnimationDocument.Load(file.project.GetRawText());
         Motion.Validate(d);
         var bank = new PictureBank();
         try
         {
-            var required = PictureBank.Used(d).ToHashSet();
+            file.studio?.Arrangement?.Validate(d);
+            var required = Used(d, file.studio).ToHashSet();
             foreach (var entry in file.images)
                 if (!required.Remove(entry.id) || entry.id != bank.Add(entry.png))
                     throw new InvalidDataException("이미지 식별자가 일치하지 않습니다.");
@@ -97,14 +106,17 @@ internal static class MotionFile
         Motion.Validate(d);
         var asset = d.Compile();
         data?.Validate(d, asset);
-        var animation = AnimationJson.Serialize(asset);
-        if (data != null && d.Nodes.Any(n => data.Links[n.Id] != new Links(n.ParentId ?? "", n.ParentId ?? "")))
-            return JsonSerializer.SerializeToUtf8Bytes(new { format = "ked-motion/2", animation, images = Entries(d, bank), layout = data.RenderLinks(d) }, new JsonSerializerOptions { IncludeFields = true });
+        var placed = data?.Arrangement is { } arrangement ? ArrangementCompiler.Build(d, data, arrangement) : null;
+        var animation = AnimationJson.Serialize(placed?.Asset ?? asset);
+        var images = Entries(d, bank, data);
+        if (data != null && (placed != null || d.Nodes.Any(n => data.Links[n.Id] != new Links(n.ParentId ?? "", n.ParentId ?? ""))))
+            return JsonSerializer.SerializeToUtf8Bytes(new { format = "ked-motion/2", animation, images, layout = placed?.Links ?? data.RenderLinks(d) },
+                new JsonSerializerOptions { IncludeFields = true });
         return JsonSerializer.SerializeToUtf8Bytes(new
         {
             format = "ked-motion/1",
             animation,
-            images = Entries(d, bank)
+            images
         });
     }
 
