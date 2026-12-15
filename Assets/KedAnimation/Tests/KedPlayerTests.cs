@@ -51,6 +51,112 @@ namespace Ked.Animation.Unity.Tests
             return result;
         }
 
+        [TestCase("GoldenHour")]
+        [TestCase("GoldenHour-Rig")]
+        [Explicit("Use the original and rigged exports from the Studio verification project.")]
+        public void GoldenHourRestoresTheFaceAndOnlyNotifiesOnPlayback(string name)
+        {
+            var view = Mount();
+            var source = view.gameObject.AddComponent<KedMotionSource>();
+            string path = System.IO.Path.Combine(Application.dataPath, name + ".motion.json");
+            source.Load(System.IO.File.ReadAllText(path), Shader.Find("KED/UGUI/Diagonal Wipe"), false);
+            var events = new List<string>();
+            view.MarkerCrossed += hit => events.Add(hit.Marker.Name);
+            var sprites = new Dictionary<ChannelId, string>();
+            foreach (var pair in view.Frame.Pose)
+                if (pair.Key.Property == "sprite") sprites.Add(pair.Key, pair.Value.Token);
+            view.Seek(22 / 30d);
+            var changed = new List<ChannelId>();
+            foreach (var pair in sprites)
+                if (view.Frame.Pose[pair.Key].Token != pair.Value) changed.Add(pair.Key);
+            Assert.That(changed.Count, Is.EqualTo(1));
+            string wink = view.Frame.Pose[changed[0]].Token;
+            foreach (int frame in new[] { 38, 21, 37, 22, 38 })
+            {
+                view.Seek(frame / 30d);
+                Assert.That(view.Frame.Pose[changed[0]].Token,
+                    Is.EqualTo(frame >= 22 && frame < 38 ? wink : sprites[changed[0]]));
+            }
+            for (int f = 111; f >= 103; --f)
+            {
+                view.Seek(f / 30d);
+                int wipes = 0;
+                foreach (var pair in view.Frame.Pose)
+                    if (pair.Key.Property == "shader.wipe")
+                    {
+                        Assert.That(pair.Value.Number, Is.EqualTo(1).Within(.0001));
+                        ++wipes;
+                    }
+                Assert.That(wipes, Is.EqualTo(1));
+            }
+            Assert.That(events, Is.Empty);
+            view.Restart();
+            view.Tick(view.Duration);
+            Assert.That(events, Is.EqualTo(new[] { "covered", "release" }));
+            view.Unload();
+        }
+
+        [TestCase("Popup", 60, 16)]
+        [TestCase("Popup-Edit", 84, 16)]
+        [TestCase("Surprise", 36, 12)]
+        [TestCase("Surprise-Edit", 36, 12)]
+        [TestCase("CounterStrike", 96, 30)]
+        [TestCase("CounterStrike-Edit", 96, 30)]
+        [TestCase("Diagonal", 24, 5)]
+        [TestCase("Diagonal-Edit", 24, 5)]
+        [TestCase("Damage", 24, 3)]
+        [TestCase("Damage-Edit", 36, 3)]
+        [Explicit("Use the Studio verification project with Assets/Production.")]
+        public void ProductionSceneRestoresTheReferenceFrame(string name, int frames, int reference)
+        {
+            var view = Mount();
+            var source = view.gameObject.AddComponent<KedMotionSource>();
+            var path = System.IO.Path.Combine(Application.dataPath, "Production", name + ".motion.json");
+            source.Load(System.IO.File.ReadAllText(path), Shader.Find("KED/UGUI/Diagonal Wipe"), false);
+            Assert.That(view.Duration, Is.EqualTo(frames / 30d).Within(1e-7));
+            int swaps = 0;
+            view.MarkerCrossed += hit =>
+            {
+                if (!hit.Reverse && hit.Marker.Name == "screen.swap") ++swaps;
+            };
+            view.Play();
+            view.Tick(reference / 30d);
+            var positions = new Dictionary<string, Vector3>();
+            foreach (var pair in view.Frame.Pose)
+                if (pair.Key.Property == "position.x") positions[pair.Key.Node] = view.GetNode(pair.Key.Node).position;
+            var image = view.GetComponentInChildren<RawImage>();
+            var texture = image == null ? null : (Texture2D)image.texture;
+            var pixels = texture == null ? null : texture.GetPixels32();
+            if (name.StartsWith("Damage", StringComparison.Ordinal))
+            {
+                Assert.That(texture, Is.Not.Null);
+                Assert.That(pixels[90 * 1600 + 99], Is.EqualTo(new Color32(143, 241, 212, 255)));
+            }
+            if (name.StartsWith("Diagonal", StringComparison.Ordinal))
+            {
+                view.PauseAt = "screen.swap";
+                view.Tick(2);
+                Assert.That(view.IsPlaying, Is.False);
+                Assert.That(view.Time * 30, Is.EqualTo(name == "Diagonal" ? 12 : 14).Within(1e-6));
+                Assert.That(view.Frame.Pose[new ChannelId("screen.cover", "shader.wipe")].Number, Is.EqualTo(1));
+                view.Play();
+            }
+            view.Tick(4);
+            view.Seek(0);
+            view.Seek(view.Duration * .82);
+            view.Seek(reference / 30d);
+            Assert.That(swaps, Is.EqualTo(name.StartsWith("Diagonal", StringComparison.Ordinal) ? 1 : 0));
+            foreach (var pair in positions)
+                Assert.That(Vector3.Distance(pair.Value, view.GetNode(pair.Key).position), Is.LessThan(.001f));
+            if (texture != null)
+            {
+                var again = texture.GetPixels32();
+                for (int i = 0; i < again.Length; i++)
+                    if (!pixels[i].Equals(again[i])) Assert.Fail("Frame changed after seek at pixel " + i);
+            }
+            view.Unload();
+        }
+
         [TestCase("Sequence.motion.json")]
         [TestCase("Screen-Wipe24.motion.json")]
         [Explicit("Copy the two Studio 0.7.0 exports to Assets before running in Play Mode.")]

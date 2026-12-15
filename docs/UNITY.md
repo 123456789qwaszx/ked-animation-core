@@ -101,3 +101,11 @@ SpriteSlot은 이미지 키에 쓰인 모든 ID를 포함해야 한다. 런타�
 - 실제 장면 교체가 필요하면 재생 전에 `player.PauseAt = "screen.swap"`을 지정한다. MarkerCrossed에서 `!hit.Reverse && hit.Marker.Name == "screen.swap"`일 때만 교체를 요청한다. 호스트가 준비를 마치면 `player.Play()`로 이어 간다. 예제는 12f에서 가려진 채로 대기한다.
 - `player.Seek(seconds)`는 알림을 발행하지 않는다. 가림 전환에서 `player.Frame.Pose[new ChannelId("screen.stage", "screen.side")].Number`가 0이면 A, 1이면 B다. 외부 장면을 쓰는 호스트는 이 값을 읽어 상태를 맞춘다. 내장 PNG는 sprite 트랙이 복원한다.
 - Unity 프로젝트의 Assets 바로 아래에 전체 시퀀스와 가림 전환 단독 파일을 복사한다. 이 브랜치의 Test Runner에서 PlayMode의 `ScreenSwapPausesUnderCoverAndSeeksWithoutRepeatingTheCommand` 두 케이스를 개별 실행한다. 일반 테스트에서 건너뛰는 명시적 검사다. 20f → 11f → 12f에서 B → A → B, 추가 교체 0건을 기대한다. 실제 화면 경계와 색은 별도로 확인한다.
+
+## 7. Studio 0.8.0-rc.1 제작 검증
+
+[제작 예제 5종](STUDIO-M06.md)의 검증용 프로젝트에 있는 KedAnimationDemo 씬을 연다. Editor에서 Assets/Production/Popup.motion.json이 발견되면 제작 검증 화면이 열린다. 일반 프로젝트와 플레이어 빌드에서는 기존 데모가 열린다.
+
+- **ORIGINAL / EDIT**는 진행률을 유지하고 버전을 교체한다. **REFERENCE**는 지정한 프레임으로, **STEP +1**은 다음 정수 프레임으로 이동한다. **SURPRISE**는 부모를 추가로 이동시킬 수 있다. **WIPE**는 교체 마커 대기 상태와 순방향 통과 횟수를 보여 준다.
+- **CAPTURE**는 Game 뷰를 순차적으로 찍어 Application.persistentDataPath 아래 KED-M06의 새 폴더에 저장한다. Game 뷰를 계속 표시하고 완료되면 Console의 경로를 연다. 원래 연출과 시각으로 돌아오며 일시 정지한다.
+- **PlayMode**에서 ProductionSceneRestoresTheReferenceFrame과 GoldenHourRestoresTheFaceAndOnlyNotifiesOnPlayback의 Explicit 항목을 개별 실행한다. UI가 그려진 결과는 실제 캡처와 따로 비교한다.

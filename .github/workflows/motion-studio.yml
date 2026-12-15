@@ -83,7 +83,8 @@ jobs:
           Copy-Item docs/STUDIO.md artifacts/studio/
           Copy-Item -Recurse artifacts/examples/Production artifacts/studio/
           Copy-Item artifacts/examples/Studio-*.png artifacts/studio/Reference/
-          if (Test-Path docs/STUDIO-M06.md) { Copy-Item docs/STUDIO-M06.md artifacts/studio/ }
+          Copy-Item artifacts/examples/Studio-Work-*.kedmotion artifacts/studio/Reference/
+          Copy-Item docs/STUDIO-M06.md artifacts/studio/
       - uses: actions/upload-artifact@v4
         with:
           name: KED-Motion-Studio-0.8.0-rc.1-win-x64
