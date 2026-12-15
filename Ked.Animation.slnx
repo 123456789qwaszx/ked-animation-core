@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Ked.Animation.Core/Ked.Animation.Core.csproj" />
+  <Project Path="tests/Ked.Animation.Core.Tests/Ked.Animation.Core.Tests.csproj" />
+</Solution>
