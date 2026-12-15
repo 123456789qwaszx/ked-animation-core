@@ -14,7 +14,12 @@ internal sealed partial class MainWindow
 {
     private readonly Dictionary<string, (Button Title, TextBox Box, Button Toggle)> fields = [];
     private bool rebuilding;
-    private bool showExtra;
+    private readonly HashSet<string> openSections = ["변환"];
+    private readonly TextBlock keyCount = Label("", Accent, 12, true);
+    private static bool Percent(string property) => property.StartsWith("scale.") || property.StartsWith("color.") || property is "opacity" or "shader.wipe";
+    private static string Unit(string property) => Percent(property) ? "%" : property.StartsWith("rotation.") ? "°" :
+        property.StartsWith("size.") || property.StartsWith("position.") || property.StartsWith("pivot.") ? "px" : "";
+    private string DisplayValue(string property) => Number(Session.Number(property) * (Percent(property) ? 100d : 1));
     private TextBox? frame;
     private Button? spriteToggle;
 
@@ -69,7 +74,7 @@ internal sealed partial class MainWindow
                 ShowKeyTools();
                 Sample();
                 // Do not replace the next focused field while tabbing through the inspector.
-                if (box.Name == "NodeName") BuildHierarchy();
+                if (box.Name == "NodeName" || box.Name?.StartsWith("Edit_") == true) BuildHierarchy();
             }
         }
         box.KeyDown += (_, e) =>
@@ -114,54 +119,81 @@ internal sealed partial class MainWindow
         spriteToggle = null;
         inspector.Children.Clear();
         void Add(Control control) => inspector.Children.Add(control);
-        void Header(string title) => Add(Box(Label(title, Quiet, 12, true), SurfaceColor, 0, 5));
+        bool Section(string title)
+        {
+            bool open = openSections.Contains(title);
+            var toggle = Btn((open ? "−   " : "+   ") + title, () =>
+            {
+                if (!openSections.Remove(title)) openSections.Add(title);
+                BuildInspector();
+            }, null, "#252E3A", Ink);
+            toggle.HorizontalContentAlignment = HorizontalAlignment.Left;
+            Add(toggle);
+            return open;
+        }
         var s = Session;
         var n = s.Selected;
         var parents = s.Document.Nodes.Where(parent => parent.Id != n.Id).ToArray();
         var nameBox = Field(n.Name, text => s.Edit(d => d.Nodes.Single(x => x.Id == n.Id).Name = text));
         nameBox.Name = "NodeName";
+        nameBox.IsEnabled = !s.ReadOnly;
         Add(Line("54,*", Label("이름", Quiet), nameBox));
-        Add(Line("54,*", Label("부모", Quiet), Choice(parents.Select(x => x.Name).Prepend("장면 루트").ToArray(),
-            Array.FindIndex(parents, p => p.Id == n.ParentId) + 1,
-            i => Change(() => s.Edit(d => d.Nodes.Single(x => x.Id == n.Id).ParentId = i == 0 ? null : parents[i - 1].Id)))));
-
-        if (n.Rest.ContainsKey("sprite"))
+        if (Section("계층과 이미지"))
         {
-            spriteToggle = Btn("◇", () => Change(() => s.ToggleKey("sprite")), "그림 교체 키");
-            Add(Line("*,5,54,5,54,5,32", Btn("PNG 교체", () => _ = Import(true)), new Border(),
-                Btn("목록", () => _ = PickSprite(), "프로젝트의 그림 선택"), new Border(),
-                Btn("숨김", () => Change(() => s.Set("sprite", "")), "빈 이미지로 변경합니다."), new Border(), spriteToggle));
+            Add(Line("54,*", Label("부모", Quiet), Choice(parents.Select(x => x.Name).Prepend("장면 루트").ToArray(),
+                Array.FindIndex(parents, p => p.Id == n.ParentId) + 1,
+                i => Change(() => { s.RequireWritable(); s.Edit(d => d.Nodes.Single(x => x.Id == n.Id).ParentId = i == 0 ? null : parents[i - 1].Id); }))));
+
+            if (n.Rest.ContainsKey("sprite"))
+            {
+                spriteToggle = Btn("◇", () => Change(() => s.PutKey("sprite")), "그림 교체 키");
+                Add(Line("*,5,54,5,54,5,32", Btn("PNG 교체", () => _ = Import(true)), new Border(),
+                    Btn("목록", () => _ = PickSprite(), "프로젝트의 그림 선택"), new Border(),
+                    Btn("숨김", () => Change(() => s.Set("sprite", "")), "빈 이미지로 변경합니다."), new Border(), spriteToggle));
+            }
+
         }
 
-        Header("변환과 표시");
-        foreach (string property in Motion.Labels.Keys)
+        void Property(string property)
         {
-            if (property == "position.z")
-            {
-                Add(Btn(showExtra ? "−   3D 속성 접기" : "+   3D 속성 펼치기", () => { showExtra = !showExtra; Refresh(); }));
-                if (!showExtra) break;
-            }
-            if (property == "sprite" || !n.Rest.ContainsKey(property)) continue;
-            var title = Btn(Motion.Labels[property], () => { s.Property = property; Refresh(); }, property, SurfaceColor, Quiet);
+            if (!n.Rest.ContainsKey(property)) return;
+            var title = Btn(Motion.Labels[property], () => { s.Property = property; s.Selection.Clear(); Refresh(); }, property, SurfaceColor, Quiet);
             title.HorizontalContentAlignment = HorizontalAlignment.Left;
             title.Padding = new Thickness(5, 0);
-            var box = Field(Number(s.Number(property)), text => s.Set(property, (float)Parse(text)), true);
-            var key = Btn("◇", () => Change(() => s.ToggleKey(property)), "키 추가 또는 삭제");
+            var box = Field(DisplayValue(property), text => s.Set(property, (float)(Parse(text) / (Percent(property) ? 100 : 1))), true);
+            box.IsEnabled = !s.ReadOnly;
+            var key = Btn("◇", () => Change(() => s.PutKey(property)), "키 생성 또는 선택   K");
+            key.IsEnabled = !s.ReadOnly;
             box.Name = "Edit_" + property.Replace('.', '_');
             fields[property] = (title, box, key);
-            Add(Line("94,*,6,34", title, box, new Border(), key));
+            Add(Line("85,*,28,32", title, box, Label(" " + Unit(property), Quiet, 11), key));
         }
-
+        if (n.Rest.ContainsKey("shader.wipe")) Property("shader.wipe");
+        if (Section("변환"))
+            foreach (string property in new[] { "position.x", "position.y", "rotation.z", "scale.x", "scale.y", "opacity" }) Property(property);
+        if (Section("크기 · 피벗 · 마스크"))
+            foreach (string property in new[] { "size.x", "size.y", "pivot.x", "pivot.y", "drawOrder", "mask" }) Property(property);
+        if (n.Rest.ContainsKey("color.r") && Section("색상과 알파"))
+            foreach (string property in new[] { "color.r", "color.g", "color.b", "color.a" }) Property(property);
+        if (Section("3D 속성"))
+            foreach (string property in new[] { "position.z", "rotation.x", "rotation.y", "scale.z", "pivot.z" }) Property(property);
         timing.Children.Clear();
-        timing.Children.Add(Box(Label("장면 시간", Quiet, 12, true), SurfaceColor, 0, 4));
         frame = Field(Number(s.Time * s.Fps), text => s.Seek(s.Document.Seconds(Parse(text))), true);
         frame.Name = "CurrentFrame";
-        timing.Children.Add(Line("34,*,26,*", Label("현재", Quiet), frame, Label("  끝", Quiet),
-            Field(Number(s.Duration * s.Fps), text => s.Edit(d => Motion.SetLength(d, d.Seconds(Parse(text)))), true)));
-        timing.Children.Add(Line("34,*", Label("FPS", Quiet), Field(s.Fps.ToString(), text =>
-            s.Edit(d => d.FramesPerSecond = int.Parse(text, CultureInfo.InvariantCulture)), true)));
-
-        Header("마커   ·   프레임");
+        frame.Width = 59;
+        frame.Foreground = Brush(Orange);
+        var start = Field(Number(s.In * s.Fps), text => s.SetRange(s.Document.Seconds(Parse(text)), s.Out), true);
+        var end = Field(Number(s.Out * s.Fps), text => s.SetRange(s.In, s.Document.Seconds(Parse(text))), true);
+        start.Width = end.Width = 50;
+        ToolTip.SetTip(start, "반복 구간 시작 프레임");
+        ToolTip.SetTip(end, "반복 구간 끝 프레임");
+        timing.Children.AddRange([frame,Label($"/ {s.Duration*s.Fps:0.##} f   {s.Fps} fps",Quiet,12),
+            Btn("시작",()=>Change(()=>s.SetRange(s.Time,s.Out)),"I"),start,
+            Btn("끝",()=>Change(()=>s.SetRange(s.In,s.Time)),"O"),end,Btn("↺",()=>Change(()=>s.SetRange(0,s.Duration)),"재생 구간 초기화")]);
+        if (Section("장면 시간"))
+            Add(Line("38,*,42,*", Label("길이", Quiet), Field(Number(s.Duration * s.Fps), text => s.Edit(d => Motion.SetLength(d, d.Seconds(Parse(text)))), true),
+                Label("  FPS", Quiet), Field(s.Fps.ToString(), text => s.Edit(d => d.FramesPerSecond = int.Parse(text, CultureInfo.InvariantCulture)), true)));
+        if (!Section("마커 · 프레임")) return;
         var markerName = new TextBox { PlaceholderText = "마커 이름", FontSize = 12, Height = 31, MinHeight = 0 };
         Add(Line("*,6,60", markerName, new Border(), Btn("추가", () => Change(() =>
         {
@@ -188,10 +220,10 @@ internal sealed partial class MainWindow
     private void SampleInspector()
     {
         var s = Session;
-        if (frame != null && !frame.IsFocused) frame.Text = Number(s.Time * s.Fps);
+        if (frame != null && !frame.IsFocused) frame.Text = s.Player.Playing ? Math.Round(s.Time * s.Fps).ToString(CultureInfo.InvariantCulture) : Number(s.Time * s.Fps);
         foreach (var (property, widgets) in fields)
         {
-            if (!widgets.Box.IsFocused) widgets.Box.Text = Number(s.Number(property));
+            if (!widgets.Box.IsFocused) widgets.Box.Text = DisplayValue(property);
             bool selected = property == s.Property;
             widgets.Title.Foreground = Brush(selected ? Accent : Quiet);
             widgets.Title.Background = Brush(selected ? Active : SurfaceColor);
@@ -202,10 +234,10 @@ internal sealed partial class MainWindow
 
     private void IndicateKey(Button button, string property)
     {
-        var track = Session.Document.Track(Session.NodeId, property);
+        var track = Session.Display.Track(Session.NodeId, property);
         bool here = Motion.Keys(track).Any(k => Motion.Same(k.Time, Session.Time));
         button.Content = here ? "◆" : "◇";
-        button.Foreground = Brush(here ? Orange : track == null ? Quiet : Accent);
+        button.Foreground = Brush(here ? "#FFCC83" : track == null ? Quiet : Accent);
         button.Background = Brush(here ? "#49302F" : ButtonFill);
     }
 
@@ -214,22 +246,55 @@ internal sealed partial class MainWindow
     private void ShowKeyTools()
     {
         keyTools.Children.Clear();
-        if (Session.Key is not { } key || Session.Player.Playing)
+        var s = Session;
+        var count = s.Selection.Count;
+        keyCount.Text = count > 0 ? $"선택한 키   {count}" : "선택한 키 없음";
+        if (count == 0 || s.Player.Playing || s.ReadOnly)
         {
-            keyTools.Children.Add(Label("키를 선택해 보간과 접선을 편집하세요.", Quiet, 12));
+            keyTools.Children.Add(Btn("붙여넣기", () => Change(s.PasteKeys), "Ctrl + V"));
+            keyTools.Children[^1].IsVisible = s.HasClipboard && !s.Player.Playing && !s.ReadOnly;
+            keyTools.Children.Add(Label(s.ReadOnly ? "잠금 해제 후 편집할 수 있습니다." : s.Player.Playing ? "Space로 일시 정지" :
+                timeline.Graph ? "키 선택 후 접선을 드래그하세요.  Shift  축 고정     Ctrl + 휠  값 확대" :
+                "전체 포즈를 끌어 함께 이동하세요.    Ctrl  다중 선택     드래그  영역 선택     휠  확대", Quiet, 12));
             return;
         }
-        var mode = Choice(["계단", "선형", "곡선"], (int)key.Interpolation,
-            index => Change(() => Session.EditKey(k => k.Interpolation = (Interpolation)index)));
-        mode.Width = 93;
-        var tangent = Choice(["수동", "자동", "극점 제한", "직선", "수평"], key.InMode == key.OutMode ? (int)key.InMode : -1,
-            index => Change(() => Session.EditKey(k => k.InMode = k.OutMode = (TangentMode)index)));
-        tangent.Width = 105;
-        var link = Btn(key.Linked ? "접선 분리" : "접선 연결", () => Change(() =>
+        void Retime(double frames, double factor = 1) => Change(() => s.Edit(d => s.Adjust(d, frames / s.Fps, factor)));
+        keyTools.Children.AddRange([Btn("−1 f", () => Retime(-1)), Btn("+1 f", () => Retime(1))]);
+        if (count > 1)
+            keyTools.Children.AddRange([Btn("×0.8",()=>Retime(0,.8),"첫 선택 키 기준으로 시간 축소"),
+                Btn("×1.25",()=>Retime(0,1.25),"첫 선택 키 기준으로 시간 확대")]);
+        keyTools.Children.AddRange([Btn("복사",()=>Change(s.CopyKeys),"Ctrl + C"),Btn("붙여넣기",()=>Change(s.PasteKeys),"Ctrl + V"),
+            Btn("삭제",()=>Change(s.DeleteKeys),"Delete")]);
+        var selected = s.Document.Clips[0].Tracks.Where(t => t.Channel.Node == s.NodeId)
+            .SelectMany(t => t.Curve?.Keys ?? []).Where(k => s.Selection.Contains(k.Id)).ToArray();
+        if (selected.Length == 0) return;
+        int Common(Func<EditableKey, int> get) => selected.All(k => get(k) == get(selected[0])) ? get(selected[0]) : -1;
+        var mode = Choice(["계단", "선형", "곡선"], Common(k => (int)k.Interpolation),
+            index => Change(() => s.EditKeys(k => k.Interpolation = (Interpolation)index)));
+        mode.Width = 86;
+        ComboBox Tangent(bool incoming)
         {
-            if (key.Linked) Session.EditKey(k => k.Linked = false);
-            else Session.Edit(d => d.Track(Session.NodeId, Session.Property)!.Curve!.Unify(key.Id, Handle.Out));
+            var combo = Choice(["수동", "자동", "극점 제한", "직선", "수평"], Common(k => (int)(incoming ? k.InMode : k.OutMode)),
+                index => Change(() => s.EditKeys(k =>
+                {
+                    if (incoming || k.Linked) k.InMode = (TangentMode)index;
+                    if (!incoming || k.Linked) k.OutMode = (TangentMode)index;
+                })));
+            combo.Width = 103;
+            return combo;
+        }
+        bool linked = selected.All(k => k.Linked);
+        var link = Btn(linked ? "접선 분리" : "접선 연결", () => Change(() =>
+        {
+            s.RequireWritable();
+            if (linked) s.EditKeys(k => k.Linked = false);
+            else s.Edit(d =>
+            {
+                foreach (var t in d.Clips[0].Tracks.Where(t => t.Channel.Node == s.NodeId && t.Curve != null))
+                    foreach (var k in t.Curve!.Keys.Where(k => s.Selection.Contains(k.Id))) t.Curve.Unify(k.Id, Handle.Out);
+            });
         }));
-        keyTools.Children.AddRange([Label("보간", Quiet, 12), mode, Label("   접선", Quiet, 12), tangent, link]);
+        keyTools.Children.AddRange([Label("    보간",Quiet,12),mode,Label("  진입",Quiet,12),Tangent(true),
+            Label("  진출",Quiet,12),Tangent(false),link]);
     }
 }

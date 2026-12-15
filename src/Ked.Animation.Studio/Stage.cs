@@ -6,13 +6,10 @@ using SkiaSharp;
 
 namespace Ked.Animation.Studio;
 
-internal sealed class Stage(MainWindow host) : Surface(host)
+internal sealed partial class Stage(MainWindow host) : Surface(host)
 {
     private sealed record Hit(string Id, SKMatrix Inverse, SKRect Local, SKRect Clip, SKBitmap? Bitmap, float Wipe);
     private readonly List<Hit> hits = [];
-    private Point? start;
-    private Matrix3x2 inverse;
-    private Vector2 delta;
     private float scale;
     public bool Guides { get; set; } = true;
     private float zoom = 1;
@@ -43,7 +40,7 @@ internal sealed class Stage(MainWindow host) : Surface(host)
         hits.Clear();
         c.Clear(SKColor.Parse("#10131a"));
         scale = Math.Max(.001f, Math.Min((width - 36) / Motion.Width, (height - 28) / Motion.Height)) * zoom;
-        c.Translate(width / 2, height / 2);
+        c.Translate(width / 2 + (float)pan.X, height / 2 + (float)pan.Y);
         c.Scale(scale);
         var stage = new SKRect(-800, -450, 800, 450);
         using var pen = new SKPaint { Color = SKColor.Parse("#212732"), IsAntialias = true };
@@ -54,33 +51,28 @@ internal sealed class Stage(MainWindow host) : Surface(host)
 
         c.Save();
         c.ClipRect(stage);
-        var children = S.Document.Nodes.ToLookup(n => n.ParentId);
-        var selected = SKMatrix.Identity;
+        var children = S.Display.Nodes.ToLookup(n => n.ParentId);
+        SKMatrix? selected = null;
+        SKRect parentClip = stage;
+        handles.Clear();
         var bounds = SKRect.Empty;
-        void Draw(string? parent, SKRect clip, bool moving)
+        void Draw(string? parent, SKRect clip)
         {
             foreach (var n in children[parent].OrderBy(n => Value(n.Id, "drawOrder")))
             {
+                if (S.Hidden.Contains(n.Id)) continue;
                 var state = S.Player.Frame[n.Id];
                 var m = Project(state.World);
-                bool drag = moving || n.Id == S.NodeId;
-                if (drag && start != null)
-                {
-                    var plane = ParentPlane();
-                    var offset = Vector2.TransformNormal(delta, plane);
-                    m.TransX += offset.X;
-                    m.TransY -= offset.Y;
-                }
                 float w = Math.Max(0, Value(n.Id, "size.x")), h = Math.Max(0, Value(n.Id, "size.y"));
                 var rect = new SKRect(-w / 2, -h / 2, w / 2, h / 2);
-                if (n.Id == S.NodeId) { selected = m; bounds = rect; }
+                if (n.Id == S.NodeId) { selected = m; bounds = rect; parentClip = clip; }
                 float alpha = state.WorldOpacity * Math.Clamp(Value(n.Id, "color.a", 1), 0, 1);
                 float wipe = Math.Clamp(Value(n.Id, "shader.wipe", 1), 0, 1);
                 if (w > 0 && h > 0 && alpha > 0 && wipe > 0 && S.Player.Frame.Pose.TryGet(new(n.Id, "sprite"), out var sprite)
                     && sprite.Token.Length != 0 && m.TryInvert(out var inv))
                 {
                     var bitmap = sprite.Token == Motion.Solid ? null : S.Pictures[sprite.Token].Bitmap;
-                    hits.Add(new(n.Id, inv, rect, clip, bitmap, wipe));
+                    if (!S.Locked.Contains(n.Id)) hits.Add(new(n.Id, inv, rect, clip, bitmap, wipe));
                     c.Save();
                     c.ClipRect(clip);
                     c.Concat(in m);
@@ -112,28 +104,14 @@ internal sealed class Stage(MainWindow host) : Surface(host)
                     c.Restore();
                 }
                 var childClip = Value(n.Id, "mask") >= .5f ? SKRect.Intersect(clip, m.MapRect(rect)) : clip;
-                Draw(n.Id, childClip, drag);
+                Draw(n.Id, childClip);
             }
         }
-        Draw(null, stage, false);
+        Draw(null, stage);
         c.Restore();
-        if (!Guides || S.Player.Playing) return;
-        pen.Color = SKColor.Parse("#68f0d1");
-        pen.Style = SKPaintStyle.Stroke;
-        pen.StrokeWidth = 1.25f / scale;
-        using var path = new SKPath();
-        path.AddRect(bounds);
-        path.Transform(selected);
-        c.DrawPath(path, pen);
-        pen.Style = SKPaintStyle.Fill;
-        foreach (var corner in selected.MapPoints([new(bounds.Left,bounds.Top),new(bounds.Right,bounds.Top),
-            new(bounds.Right,bounds.Bottom),new(bounds.Left,bounds.Bottom)]))
-            c.DrawRect(corner.X - 3 / scale, corner.Y - 3 / scale, 6 / scale, 6 / scale, pen);
-        var pivot = selected.MapPoint(S.Number("pivot.x"), -S.Number("pivot.y"));
-        pen.Style = SKPaintStyle.Stroke;
-        c.DrawCircle(pivot, 5 / scale, pen);
-        c.DrawLine(pivot.X - 8 / scale, pivot.Y, pivot.X + 8 / scale, pivot.Y, pen);
-        c.DrawLine(pivot.X, pivot.Y - 8 / scale, pivot.X, pivot.Y + 8 / scale, pen);
+        if (S.Player.Playing || selected is not { } matrix) return;
+        if (Ghosts || Trail) DrawReference(c, parentClip);
+        if (Guides) DrawHandles(c, matrix, bounds, parentClip, stage);
     }
 
     private static SKPath Wipe(SKRect r, float coverage)
@@ -155,51 +133,4 @@ internal sealed class Stage(MainWindow host) : Surface(host)
         return new(world.M11, world.M12, world.M21, world.M22, 0, 0);
     }
 
-    protected override void OnPointerPressed(PointerPressedEventArgs e)
-    {
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
-        var p = e.GetPosition(this);
-        var local = (p - new Point(Bounds.Width / 2, Bounds.Height / 2)) / scale;
-        var hit = hits.FindLast(h => Contains(h, new((float)local.X, (float)local.Y)));
-        if (hit == null) return;
-        if (S.Player.Playing) S.Seek(S.Snap(S.Time));
-        S.Select(hit.Id);
-        Host.Refresh();
-        if (!Matrix3x2.Invert(ParentPlane(), out inverse)) return;
-        start = p;
-        delta = default;
-        e.Pointer.Capture(this);
-        e.Handled = true;
-    }
-
-    protected override void OnPointerMoved(PointerEventArgs e)
-    {
-        if (start is not { } p) return;
-        var d = (e.GetPosition(this) - p) / scale;
-        delta = Vector2.TransformNormal(new((float)d.X, (float)-d.Y), inverse);
-        InvalidateVisual();
-    }
-
-    protected override void OnPointerReleased(PointerReleasedEventArgs e)
-    {
-        if (start == null) return;
-        var offset = delta;
-        e.Pointer.Capture(null);
-        if (offset != default)
-            Host.Change(() => S.Translate(S.Number("position.x") + offset.X, S.Number("position.y") + offset.Y));
-    }
-
-    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
-    {
-        start = null;
-        InvalidateVisual();
-    }
-
-    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
-    {
-        zoom = Math.Clamp(zoom * (e.Delta.Y > 0 ? 1.15f : 1 / 1.15f), .3f, 4);
-        InvalidateVisual();
-    }
-
-    public void Fit() { zoom = 1; InvalidateVisual(); }
 }

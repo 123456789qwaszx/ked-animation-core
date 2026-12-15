@@ -56,6 +56,23 @@ internal sealed partial class MainWindow
         try
         {
             Session.Player.Pause();
+            Sample();
+            if (Session.Warning is { } message)
+            {
+                var dialog = new Window
+                {
+                    Title = "전환 마커 확인",
+                    Width = 560,
+                    Height = 170,
+                    CanResize = false,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                    FontFamily = FontFamily
+                };
+                dialog.Content = Box(Rows("*,50", Label(message, Orange, 13, true),
+                    Across(Btn("편집으로 돌아가기", () => dialog.Close(false), null, Accent, Deep),
+                        Btn("그대로 내보내기", () => dialog.Close(true)))), SurfaceColor, 22, 12);
+                if (!await dialog.ShowDialog<bool>(this)) return;
+            }
             var path = await Destination(true);
             if (path == null) return;
             MotionFile.Write(path, MotionFile.Export(Session.Document, Session.Pictures));
@@ -129,6 +146,7 @@ internal sealed partial class MainWindow
     {
         try
         {
+            if (replace) Session.RequireWritable();
             var path = await Pick(PictureFile);
             if (path == null) return;
             if (new FileInfo(path).Length > PictureBank.Limit) throw new IOException("PNG는 64 MB까지 가져올 수 있습니다.");
@@ -159,7 +177,9 @@ internal sealed partial class MainWindow
         name = title;
         stage.Fit();
         timeline.Fit();
-        timeline.Graph = false;
+        timeline.Graph = timeline.Compare = false;
+        stage.Ghosts = stage.Trail = stage.PivotMode = false;
+        stage.Guides = timeline.PinTime = true;
         Refresh();
         previous.Dispose();
         Notify(title + "   ·   편집 준비 완료");

@@ -8,10 +8,35 @@ namespace Ked.Animation.Studio.Tests;
 [TestFixture]
 public sealed class MotionTests
 {
-    [Test]
-    public void PreviewMatchesSavedAndExportedMotionAtEveryFrameInReverseOrder()
+    [TestCase(false)]
+    [TestCase(true)]
+    public void PreviewMatchesSavedAndExportedMotionAtEveryFrameInReverseOrder(bool edited)
     {
         using var source = Demo.Create();
+        if (edited)
+        {
+            void MoveAt(int frame, int offset)
+            {
+                source.SelectKeys(source.Keys().Where(k => Motion.Same(k.Time, source.Document.Seconds(frame))).Select(k => k.Id));
+                source.Edit(d => source.Adjust(d, source.Document.Seconds(offset)));
+                var snapshot = source.Document.Save();
+                source.Undo();
+                source.Undo(true);
+                Assert.That(source.Document.Save(), Is.EqualTo(snapshot));
+            }
+
+            MoveAt(24, 5);
+            MoveAt(38, 4);
+            var mask = source.Document.Nodes.Single(n => n.Name == "컷인 창");
+            source.Locked.Add(mask.Id);
+            source.Select(source.Document.Nodes.Single(n => n.ParentId == mask.Id).Id);
+            source.Translate(50, 15);
+            source.Edit(d => source.Transform(d, new Dictionary<string, float> { { "scale.x", 1.12f }, { "scale.y", 1.12f } }));
+            source.Select(source.Document.Nodes.Single(n => n.Rest.ContainsKey("shader.wipe")).Id);
+            source.LinkMarkers = true;
+            MoveAt(103, 5);
+            Assert.That(source.Warning, Is.Null);
+        }
         byte[] bytes = MotionFile.Save(source.Document, source.Pictures);
         var (reopened, pictures) = MotionFile.Read(bytes);
         using var restored = new Session(reopened, pictures);
@@ -71,11 +96,14 @@ public sealed class MotionTests
         Assert.That(s.Number("position.x"), Is.EqualTo(90));
         s.AutoKey = false;
         s.Seek(.5);
-        s.ToggleKey("position.x");
+        s.PutKey("position.x");
         Assert.That(s.Key!.Value, Is.EqualTo(65));
+        s.AutoKey = true;
         s.Set("position.x", 42f);
+        s.PutKey("position.x");
         Assert.That(s.Key!.Value, Is.EqualTo(42));
-        s.ToggleKey("position.x");
+        s.PutKey("position.x");
+        s.DeleteKeys();
         Assert.That(s.Number("position.x"), Is.EqualTo(65).Within(1e-4));
     }
 
@@ -84,6 +112,7 @@ public sealed class MotionTests
     {
         using var s = Demo.Create();
         string before = s.Document.Save();
+        s.PutKey(s.Property);
         string id = s.Key!.Id;
         Assert.Throws<InvalidOperationException>(() => s.Edit(d => Motion.MoveKey(d.Track(s.NodeId, s.Property)!, id, 0)));
         Assert.Throws<InvalidOperationException>(() => s.Edit(d => Motion.SetLength(d, 1)));

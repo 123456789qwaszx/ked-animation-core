@@ -18,12 +18,16 @@ internal sealed partial class MainWindow : Window
     private readonly Timeline timeline;
     private readonly TextBlock status = Label("", Quiet, 12);
     private readonly TextBlock file = Label("", Quiet, 12);
-    private readonly TextBlock time = Label("", Accent, 14, true);
+    private readonly TextBlock time = Label("", Orange, 13, true);
     private readonly TextBlock target = Label("", Ink, 13, true);
-    private readonly StackPanel timing = new() { Spacing = 4 };
+    private readonly StackPanel timing = Across();
     private readonly StackPanel nodes = new() { Spacing = 3 };
     private readonly StackPanel inspector = new() { Spacing = 5 };
     private readonly Button undo, redo, play, loop, sheet, graph, auto, guides;
+    private readonly Button axes, pivot, ghosts, trail, compare, pin, markers, fit;
+    private readonly TextBlock alert = Label("", Orange, 12, true);
+    private readonly TextBlock count = Label("", Quiet, 12);
+    private readonly TextBlock recording = Label("", Quiet, 12, true);
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private readonly Stopwatch watch = new();
     private bool repeat = true;
@@ -43,46 +47,26 @@ internal sealed partial class MainWindow : Window
         timeline = new(this) { Name = "Timeline", ClipToBounds = true, Focusable = true };
         undo = Btn("실행 취소", () => Change(() => Session.Undo()), "Ctrl + Z");
         redo = Btn("다시 실행", () => Change(() => Session.Undo(true)), "Ctrl + Y");
-        play = Btn("▶  재생", TogglePlay, "Space", Accent, Deep);
+        play = Btn("▶  재생", TogglePlay, "Space", "#D2DFF1", Deep);
         play.Width = 75;
         loop = Btn("반복", () => { repeat = !repeat; Sample(); });
-        auto = Btn("자동 키", () => { Session.AutoKey = !Session.AutoKey; Sample(); }, "켜면 새 속성도 현재 시각에 키로 기록합니다.");
-        guides = Btn("선택 표시", () => { stage.Guides = !stage.Guides; Sample(); });
-        graph = Btn("곡선", () => { timeline.Graph = true; Sample(); });
-        sheet = Btn("키 시트", () => { timeline.Graph = false; Sample(); });
-
-        var brand = Across(Label("KED", Accent, 16, true), Label("Motion Studio", Ink, 16, true));
-        var files = Across(Btn("새 작업", () => _ = Replace(false)), Btn("열기", () => _ = Open()),
-            Btn("저장", () => _ = Save()), Btn("다른 이름으로", () => _ = Save(true)),
-            Btn("예제", () => _ = Replace(true)), undo, redo);
-        var top = Line("190,Auto,*,Auto", brand, files, Box(file, SurfaceColor, 16), Btn("Unity 내보내기", () => _ = Export(), "Ctrl + E", Accent, Deep));
-        var add = Across(Btn("+ PNG", () => _ = Import(false), "그림을 새 노드로 가져오기", Active, Accent),
-            Btn("단색", () => Change(() => Session.Add(Motion.Node("단색", Motion.Solid)))),
-            Btn("그룹", () => Change(() => Session.Add(Motion.Node("그룹")))));
-        var scene = Rows("39,36,*,40,Auto", Line("*,Auto", Label("장면 계층", Ink, 14, true), Btn("전환 추가", AddWipe)), add,
-            new ScrollViewer { Content = nodes, Margin = new Thickness(0, 6) },
-            Line("*,6,*", Btn("복제", CopyNode), new Border(), Btn("노드 삭제", () => Change(() => Session.Edit(d => Motion.RemoveNode(d, Session.NodeId))), "선택 노드와 해당 키 삭제")), timing);
-        var viewport = Rows("38,*", Box(Line("*,Auto", target,
-            Across(Label("1600 × 900   ", Quiet, 12), guides, Btn("화면 맞춤", stage.Fit))), Deep), stage);
-        var transport = Line("Auto,*,Auto",
-            Across(sheet, graph, Btn("전체 범위", timeline.Fit, "휠로 확대, Shift + 휠로 이동")),
-            Box(time, SurfaceColor, 15), Across(Btn("처음", () => Jump(0), "Home"), Btn("◀", () => Step(-1), "한 프레임 전"),
-                play, Btn("▶", () => Step(1), "한 프레임 뒤"), loop, auto, Btn("◇   키", Keyframe, "현재 속성 키 추가 또는 삭제   K")));
-        var timelineArea = Rows("44,36,*", Box(transport), Box(Line("160,*,Auto", Label("키 속성", Quiet, 12), keyTools, Label("휠 확대    Shift + 휠 이동", Quiet, 11)), Deep), timeline);
-        var workspace = Rows("*,5,0.62*", Line("212,2,*", Box(scene, SurfaceColor, 10, 6), new Border(), viewport),
-            new GridSplitter
-            {
-                Background = Brush("#343D4B"),
-                ResizeDirection = GridResizeDirection.Rows,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch
-            }, timelineArea);
-        workspace.RowDefinitions[0].MinHeight = 300;
-        workspace.RowDefinitions[2].MinHeight = 188;
-        var properties = Rows("42,*", Box(Label("속성 편집", Ink, 14, true)), Box(new ScrollViewer { Content = inspector }, SurfaceColor, 12, 4));
-        Content = Rows("56,2,*,29", Box(top, SurfaceColor, 16), new Border(), Line("*,2,274", workspace, new Border(), properties),
-            Box(Line("*,Auto", status, Label("Space   재생     ←  →   프레임     K   키     Ctrl Z   취소", Quiet, 11)), Deep));
-
+        auto = Btn("", () => { Session.AutoKey = !Session.AutoKey; Sample(); },
+            "기본 배치는 키 없는 속성만 수정합니다. 포즈 키는 변경한 속성을 현재 시각에 기록합니다.");
+        auto.Width = 91;
+        guides = Btn("가이드", () => { stage.Guides = !stage.Guides; Sample(); }, "조작점과 마스크 경계 표시");
+        axes = Btn("", () => { stage.ParentAxes = !stage.ParentAxes; Sample(); }, "Shift로 이동을 화면 축 또는 부모 축에 고정합니다.");
+        pivot = Btn("피벗", () => { stage.PivotMode = !stage.PivotMode; stage.Guides = true; Sample(); }, "십자선을 드래그하면 현재 그림 위치를 유지하며 피벗을 옮깁니다.");
+        ghosts = Btn("잔상", () => { stage.Ghosts = !stage.Ghosts; Sample(); }, "직전과 다음 포즈 표시");
+        trail = Btn("궤적", () => { stage.Trail = !stage.Trail; Sample(); }, "재생 구간의 이동 경로 표시");
+        fit = Btn("", () => { stage.Fit(); Sample(); }, "캔버스를 화면에 맞춥니다.");
+        compare = Btn("곡선 비교", () => { timeline.Compare = !timeline.Compare; Sample(); }, "다른 채널 최대 4개를 정규화하여 비교합니다.");
+        pin = Btn("시간 고정", () => { timeline.PinTime = !timeline.PinTime; Sample(); }, "켜면 키를 선택해도 재생 헤드는 유지됩니다. 더블 클릭으로 이동합니다.");
+        markers = Btn("마커 연동", () => { Session.LinkMarkers = !Session.LinkMarkers; Sample(); },
+            "와이프 키와 같은 시각의 covered, release를 함께 이동합니다.");
+        graph = Btn("곡선", () => { timeline.Graph = true; Refresh(); });
+        sheet = Btn("키 시트", () => { timeline.Graph = false; Refresh(); });
+        Content = Workspace();
+        SizeChanged += (_, _) => time.IsVisible = Bounds.Width >= 1250;
         AddHandler(KeyDownEvent, Shortcut, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         timer.Tick += (_, _) =>
         {
@@ -94,7 +78,7 @@ internal sealed partial class MainWindow : Window
         Closing += ClosingWindow;
         Closed += (_, _) => { timer.Stop(); Session.Dispose(); };
         Refresh();
-        Notify("캔버스에서 그림을 옮기거나 아래의 키를 드래그하세요. 곡선 탭에서 접선을 조절할 수 있습니다.");
+        Notify("그림을 끌어 이동하세요. 모서리로 배율을, 위쪽 원으로 회전을 조절합니다.");
     }
 
     private void AddWipe() => Change(() =>
@@ -144,11 +128,24 @@ internal sealed partial class MainWindow : Window
         Session.Select(id);
     });
 
-    private void Notify(string text, bool error = false)
+    internal void Notify(string text, bool error = false)
     {
         status.Text = text;
         status.Foreground = Brush(error ? Orange : Quiet);
         ToolTip.SetTip(status, text);
+    }
+
+    public void Preview(Action<AnimationDocument>? change)
+    {
+        try
+        {
+            if (change == null && !Session.Previewing) return;
+            if (change == null) Session.CancelPreview();
+            else Session.Preview(change);
+            Notify(change == null ? "원래 위치" : "미리보기     ·     놓아서 확정     Esc   취소");
+        }
+        catch (Exception ex) { Session.CancelPreview(); Notify(ex.Message, true); }
+        Sample();
     }
 
     public void Change(Action action)
@@ -158,7 +155,7 @@ internal sealed partial class MainWindow : Window
         Refresh();
     }
 
-    private void Keyframe() => Change(() => Session.ToggleKey(Session.Property));
+    private void Keyframe() => Change(() => Session.PutKey(Session.Property));
 
     public void Refresh()
     {
@@ -177,43 +174,33 @@ internal sealed partial class MainWindow : Window
         redo.IsEnabled = Session.CanRedo;
     }
 
-    private void BuildHierarchy()
-    {
-        nodes.Children.Clear();
-        void Tree(string? parent, int depth)
-        {
-            foreach (var n in Session.Document.Nodes.Where(n => n.ParentId == parent).Reverse())
-            {
-                int count = Session.Document.Clips[0].Tracks.Count(t => t.Channel.Node == n.Id);
-                var icon = n.Rest.ContainsKey("shader.wipe") ? "◩" : n.Rest.ContainsKey("sprite") ? "▧" : "□";
-                var b = Btn("", () =>
-                {
-                    Session.Select(n.Id);
-                    Session.Property = Session.Document.Clips[0].Tracks.Find(t => t.Channel.Node == n.Id)?.Channel.Property ?? "position.x";
-                    timeline.Fit();
-                    Refresh();
-                }, n.Name);
-                bool selected = n.Id == Session.NodeId;
-                b.Background = Brush(selected ? Active : SurfaceColor);
-                b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                b.Padding = new Thickness(8 + 12 * Math.Min(6, depth), 0, 8, 0);
-                b.Content = Line("22,*,Auto", Label(icon, selected ? Accent : Quiet), Label(n.Name, selected ? Accent : Ink),
-                    Label(count > 0 ? count.ToString() : "", Quiet, 11));
-                nodes.Children.Add(b);
-                Tree(n.Id, depth + 1);
-            }
-        }
-        Tree(null, 0);
-    }
-
     public void Sample()
     {
         var s = Session;
-        time.Text = $"{Math.Round(s.Time * s.Fps):000} / {Math.Round(s.Duration * s.Fps)} f    ·    {s.Time:0.000} s    ·    {s.Fps} fps";
+        time.Text = $"{s.Time:0.000} s";
         target.Text = s.Selected.Name + "    /    " + Motion.Labels[s.Property];
         play.Content = s.Player.Playing ? "Ⅱ  정지" : "▶  재생";
+        alert.Text = s.Warning ?? "";
+        alert.IsVisible = s.Warning != null;
+        time.IsVisible = Bounds.Width >= 1250;
+        compare.IsVisible = timeline.Graph && !s.Selected.Rest.ContainsKey("shader.wipe");
+        recording.Text = s.ReadOnly ? "잠김" : s.AutoKey ? "포즈 키" : "기본 배치";
+        recording.Foreground = Brush(s.AutoKey && !s.ReadOnly ? "#FFC879" : Quiet);
+        auto.Content = s.AutoKey ? "◆  포즈 키" : "◇  기본 배치";
+        auto.Foreground = Brush(s.AutoKey ? "#FFD28C" : Ink);
+        auto.Background = Brush(s.AutoKey ? "#523F2A" : ButtonFill);
+        axes.Content = stage.ParentAxes ? "부모 축" : "화면 축";
+        fit.Content = $"맞춤  {stage.Zoom:0%}";
+
+        markers.IsVisible = s.Selected.Rest.ContainsKey("shader.wipe");
+        Highlight(axes, stage.ParentAxes);
+        Highlight(ghosts, stage.Ghosts);
+        Highlight(trail, stage.Trail);
+        Highlight(pivot, stage.PivotMode);
+        Highlight(pin, timeline.PinTime);
+        Highlight(compare, timeline.Compare);
+        Highlight(markers, s.LinkMarkers);
         Highlight(loop, repeat);
-        Highlight(auto, s.AutoKey);
         Highlight(sheet, !timeline.Graph);
         Highlight(graph, timeline.Graph);
         Highlight(guides, stage.Guides);
@@ -228,9 +215,9 @@ internal sealed partial class MainWindow : Window
     private void TogglePlay()
     {
         var p = Session.Player;
-        if (p.Playing) { Jump(Session.Snap(p.Time)); return; }
-        if (p.Time >= p.Duration) p.Restart();
-        else p.Play();
+        if (p.Playing) { Jump(Math.Clamp(Session.Snap(p.Time), Session.In, Session.Out)); return; }
+        if (p.Time >= Session.Out || p.Time < Session.In) p.Seek(Session.In);
+        p.Play();
         watch.Restart();
         ShowKeyTools();
         Sample();
@@ -245,15 +232,19 @@ internal sealed partial class MainWindow : Window
         hits.Clear();
         try
         {
-            double before = p.Time;
-            p.Advance(delta, hits);
-            if (hits.Count > 0) Notify("마커   ·   " + string.Join("   ", hits.Select(h => h.Marker.Name)));
-            if (!p.Playing && repeat)
+            double remaining = Math.Max(0, Session.Out - p.Time);
+            p.Advance(Math.Min(remaining, delta), hits);
+            if (delta >= remaining || !p.Playing)
             {
-                double extra = (before + delta) % p.Duration;
-                p.Restart();
-                p.Seek(extra);
+                if (repeat)
+                {
+                    p.Seek(Session.In);
+                    p.Play();
+                    p.Advance(Math.Max(0, delta - remaining) % (Session.Out - Session.In), hits);
+                }
+                else p.Pause();
             }
+            if (hits.Count > 0) Notify("마커   ·   " + string.Join("   ", hits.Select(h => h.Marker.Name)));
             if (!p.Playing) Refresh();
             else Sample();
         }
@@ -263,6 +254,12 @@ internal sealed partial class MainWindow : Window
     private void Shortcut(object? sender, KeyEventArgs e)
     {
         if (e.Handled || FocusManager?.GetFocusedElement() is ComboBox { IsDropDownOpen: true }) return;
+        if (stage.Busy || timeline.Busy)
+        {
+            if (e.Key == Key.Escape) { stage.Cancel(); timeline.Cancel(); Refresh(); Notify("드래그를 취소했습니다."); }
+            e.Handled = true;
+            return;
+        }
         if (FocusManager?.GetFocusedElement() is TextBox)
         {
             if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.Key is not (Key.S or Key.E or Key.O or Key.N)) return;
@@ -276,6 +273,9 @@ internal sealed partial class MainWindow : Window
                 case Key.O: _ = Open(); break;
                 case Key.N: _ = Replace(false); break;
                 case Key.E: _ = Export(); break;
+                case Key.C: Change(Session.CopyKeys); break;
+                case Key.V: Change(Session.PasteKeys); break;
+                case Key.A: Session.SelectKeys(Session.Keys().Select(k => k.Id)); Refresh(); break;
                 case Key.Z: Change(() => Session.Undo(e.KeyModifiers.HasFlag(KeyModifiers.Shift))); break;
                 case Key.Y: Change(() => Session.Undo(true)); break;
                 default: return;
@@ -288,8 +288,12 @@ internal sealed partial class MainWindow : Window
                 case Key.Right: Step(1); break;
                 case Key.Home: Jump(0); break;
                 case Key.End: Jump(Session.Duration); break;
+                case Key.Escape: Session.Selection.Clear(); Refresh(); break;
+                case Key.F: timeline.FrameSelection(); break;
+                case Key.I: Change(() => Session.SetRange(Session.Time, Session.Out)); break;
+                case Key.O: Change(() => Session.SetRange(Session.In, Session.Time)); break;
                 case Key.K: Keyframe(); break;
-                case Key.Delete when Session.Keyed: Keyframe(); break;
+                case Key.Delete: Change(Session.DeleteKeys); break;
                 default: return;
             }
         e.Handled = true;

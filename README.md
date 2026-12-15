@@ -12,7 +12,7 @@
 
 ## Motion Studio에서 편집
 
-[Motion Studio 0.1.0](docs/STUDIO.md)은 팝업, 컷인 창, 이모지와 전환을 만드는 독립 편집기다. 저장소 루트에서 `dotnet run --project src/Ked.Animation.Studio`로 실행하거나 GitHub Actions의 Motion Studio 작업에서 Windows x64 ZIP을 받는다. 예제의 여우 이모지를 움직이고 키 시트와 곡선 창에서 타이밍을 수정해 볼 수 있다.
+[Motion Studio 0.2.0](docs/STUDIO.md)은 팝업, 컷인 창, 이모지와 전환을 만드는 독립 편집기다. 저장소 루트에서 `dotnet run --project src/Ked.Animation.Studio`로 실행하거나 GitHub Actions의 Motion Studio 작업에서 Windows x64 ZIP을 받는다. 예제의 여우 이모지에서 전체 포즈를 24프레임에서 29프레임으로 옮기고 윙크 길이는 따로 조절할 수 있다. 30프레임을 보면서 24프레임의 접선을 수정하고 드래그 중에도 결과를 확인할 수 있다.
 
 - 편집 파일은 PNG와 편집 문서를 포함한 .kedmotion이다.
 - Unity 내보내기는 실행 타임라인과 PNG를 .motion.json 한 파일에 담는다. 어댑터 0.3.1의 KedMotionSource에 연결한다. 기존 KedAnimationPlayer의 Animation Json에는 코어 전용 JSON을 사용한다.
