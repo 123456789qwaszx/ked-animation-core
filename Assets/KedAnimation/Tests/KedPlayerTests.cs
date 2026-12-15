@@ -1,0 +1,159 @@
+using System;
+using System.Collections.Generic;
+using Ked.Animation.Core;
+using Ked.Animation.Demo;
+using Ked.Animation.Unity;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.UI;
+using AnimationClip = Ked.Animation.Core.AnimationClip;
+using Pose = Ked.Animation.Core.Pose;
+using Object = UnityEngine.Object;
+
+namespace Ked.Animation.Unity.Tests
+{
+    public sealed class KedPlayerTests
+    {
+        private GameObject host;
+        private KedAnimationPlayer player;
+        private DemoArt art;
+        private string json;
+
+        [SetUp]
+        public void SetUp()
+        {
+            host = new GameObject("KED test canvas", typeof(RectTransform), typeof(Canvas));
+            host.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            player = Mount();
+            json = Resources.Load<TextAsset>("KedRuntimeExample").text;
+            var shader = Shader.Find("KED/UGUI/Diagonal Wipe");
+            Assert.That(shader, Is.Not.Null);
+            Assert.That(shader.isSupported, Is.True);
+            art = new DemoArt(shader);
+            player.Load(json, art.Visuals);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (player != null) player.Unload();
+            if (host != null) Object.Destroy(host);
+            art?.Dispose();
+        }
+
+        private KedAnimationPlayer Mount()
+        {
+            var mount = new GameObject("Mount", typeof(RectTransform));
+            mount.transform.SetParent(host.transform, false);
+            var result = mount.AddComponent<KedAnimationPlayer>();
+            result.Automatic = false;
+            return result;
+        }
+
+        [Test]
+        public void SpriteAndCutInFollowSeekWithoutEvents()
+        {
+            int count = 0;
+            player.MarkerCrossed += _ => count++;
+            player.Seek(.5);
+            var emoji = player.GetNode("mood");
+            Assert.That(emoji.parent, Is.EqualTo(player.GetNode("ticket")));
+            Assert.That(emoji.GetComponent<Image>().sprite.name, Is.EqualTo("wink"));
+            Assert.That(player.GetNode("window").GetComponent<RectMask2D>().enabled, Is.True);
+            Assert.That(player.GetNode("star").GetComponent<Image>().color.a, Is.InRange(0f, 1f));
+            player.Seek(4);
+            Assert.That(player.GetNode("sky").GetComponent<Image>().sprite.name, Is.EqualTo("dawn"));
+            player.Seek(0);
+            Assert.That(player.GetNode("sky").GetComponent<Image>().sprite.name, Is.EqualTo("night"));
+            Assert.That(count, Is.Zero);
+        }
+
+        [Test]
+        public void PauseAtCoverIsVisibleToCallbacksAndMaterialIsPerInstance()
+        {
+            var other = Mount();
+            other.Load(json, art.Visuals);
+            var material = player.GetNode("wipe").GetComponent<Image>().material;
+            Assert.That(material, Is.Not.SameAs(other.GetNode("wipe").GetComponent<Image>().material));
+            var signals = new List<string>();
+            player.MarkerCrossed += hit =>
+            {
+                signals.Add(hit.Marker.Name);
+                if (hit.Marker.Name == "covered")
+                {
+                    Assert.That(player.IsPlaying, Is.False);
+                    Assert.That(material.GetFloat("_Wipe"), Is.EqualTo(1f).Within(1e-5));
+                }
+            };
+            player.PauseAt = "covered";
+            player.Play();
+            player.Tick(5);
+            Assert.That(player.Time, Is.EqualTo(2.85).Within(1e-6));
+            Assert.That(signals, Is.EqualTo(new[] { "covered" }));
+            Assert.That(other.GetNode("wipe").GetComponent<Image>().material.GetFloat("_Wipe"), Is.Zero);
+            player.Play();
+            player.Tick(1);
+            Assert.That(signals, Is.EqualTo(new[] { "covered", "release" }));
+            other.Unload();
+        }
+
+        [Test]
+        public void CallbackSeekingReplacesRemainingEvents()
+        {
+            int count = 0;
+            player.MarkerCrossed += _ => { count++; player.Seek(.1); };
+            player.Play();
+            player.Tick(5);
+            Assert.That(count, Is.EqualTo(1));
+            Assert.That(player.Time, Is.EqualTo(.1));
+        }
+
+        [Test]
+        public void FailedReloadKeepsViewAndUnloadPreservesForeignChildren()
+        {
+            var oldRoot = player.GetNode("ticket");
+            var foreign = new GameObject("External");
+            foreign.transform.SetParent(player.transform, false);
+            Assert.Throws<ArgumentException>(() => player.Load(json, new UnityVisuals()));
+            Assert.That(player.GetNode("ticket"), Is.SameAs(oldRoot));
+            Assert.That(oldRoot.gameObject.activeInHierarchy, Is.True);
+            player.Unload();
+            Assert.That(player.IsLoaded, Is.False);
+            Assert.That(foreign.activeInHierarchy, Is.True);
+        }
+
+        [Test]
+        public void ParentTransformAndDrawOrderMatchTheFrame()
+        {
+            var rest = new Pose
+            {
+                [new ChannelId("parent", "position.x")] = 30,
+                [new ChannelId("parent", "pivot.x")] = 4,
+                [new ChannelId("parent", "rotation.z")] = 90,
+                [new ChannelId("parent", "scale.x")] = -2,
+                [new ChannelId("parent", "opacity")] = .5f,
+                [new ChannelId("left", "position.x")] = 13,
+                [new ChannelId("left", "opacity")] = .6f,
+                [new ChannelId("left", "sprite")] = "$solid",
+                [new ChannelId("left", "drawOrder")] = 0,
+                [new ChannelId("right", "drawOrder")] = 1
+            };
+            var rig = new Rig(new[] { new RigNode("parent"), new RigNode("left","parent"),
+                new RigNode("right","parent") }, rest);
+            var clip = new AnimationClip("depth", 1, new[]{ new Track(new ChannelId("left","drawOrder"),
+                new FloatCurve(new[] { new CurveKey(0,0), new CurveKey(1,2) })) });
+            player.Load(new AnimationAsset(rig,new[]{clip},new[]{new AnimationLayer(clip)}),new UnityVisuals());
+            var left = player.GetNode("left");
+            Assert.That(left.GetSiblingIndex(), Is.EqualTo(0));
+            player.Seek(1);
+            Assert.That(left.GetSiblingIndex(), Is.EqualTo(1));
+            Assert.That(left.GetComponent<Image>().color.a, Is.EqualTo(.3f).Within(1e-5));
+            var visual = player.transform.InverseTransformPoint(left.position);
+            var expected = player.Frame["left"].World.Translation;
+            Assert.That(visual.x, Is.EqualTo(expected.X).Within(1e-4));
+            Assert.That(visual.y, Is.EqualTo(expected.Y).Within(1e-4));
+            player.Seek(.5);
+            Assert.That(left.GetSiblingIndex(), Is.EqualTo(0));
+        }
+    }
+}

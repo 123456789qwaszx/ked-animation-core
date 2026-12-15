@@ -12,6 +12,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="NUnit" Version="3.14.0" />
     <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+    <None Include="../../Assets/KedAnimation/Demo/Resources/KedRuntimeExample.json" Link="samples/KedRuntimeExample.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../samples/*.json" Link="samples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
