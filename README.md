@@ -14,8 +14,9 @@
 
 [개발 순서와 마일스톤](docs/STUDIO-MILESTONES.md) · [M01 재검사](docs/STUDIO-M01.md) · [기능별 검수표](docs/STUDIO-ACCEPTANCE.md)
 
-[Motion Studio 0.3.1](docs/STUDIO.md)은 팝업, 컷인 창, 이모지와 전환을 만드는 독립 편집기다. 저장소 루트에서 `dotnet run --project src/Ked.Animation.Studio`로 실행하거나 GitHub Actions의 Motion Studio 작업에서 Windows x64 ZIP을 받는다. 예제의 여우 이모지에서 전체 포즈를 24프레임에서 29프레임으로 옮기고 윙크 길이는 따로 조절할 수 있다. 30프레임을 보면서 24프레임의 접선을 수정하고 드래그 중에도 결과를 확인할 수 있다.
+[Motion Studio 0.4.0](docs/STUDIO.md)은 팝업, 컷인 창, 이모지와 전환을 만드는 독립 편집기다. 저장소 루트에서 `dotnet run --project src/Ked.Animation.Studio`로 실행하거나 GitHub Actions의 Motion Studio 작업에서 Windows x64 ZIP을 받는다. 예제의 여우 이모지에서 전체 포즈를 24프레임에서 29프레임으로 옮기고 윙크 길이는 따로 조절할 수 있다. 30프레임을 보면서 24프레임의 접선을 수정하고 드래그 중에도 결과를 확인할 수 있다.
 
+- **컷인 예제**에서 일반 반격 48f와 보스 반격 90f의 공통 키를 한 번에 고친다. 한쪽의 그림, 위치, 시작과 길이를 따로 바꿀 수 있다.
 - **리그 예제**에서 [변환 부모, 표시 그룹과 클리핑 원본](docs/STUDIO-RELATIONS.md)을 따로 바꾼다. 여우 반동 세트를 불러와 여러 채널에 중간 포즈를 기록할 수 있다.
 - 편집 파일은 PNG와 편집 문서, 관계, 컨트롤 표시와 선택 세트를 포함한 .kedmotion이다.
 - Unity 내보내기는 실행 타임라인과 PNG를 .motion.json 한 파일에 담는다. 어댑터 0.3.2의 KedMotionSource에 연결한다. 기존 KedAnimationPlayer의 Animation Json에는 코어 전용 JSON을 사용한다.
