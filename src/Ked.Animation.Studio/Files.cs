@@ -118,7 +118,9 @@ internal sealed partial class MainWindow
                 button.Width = 112;
                 button.Height = 98;
                 button.Margin = new Thickness(3);
-                Highlight(button, id == (Session.Arranging ? Session.ShotPicture : Session.Sprite));
+                Highlight(button, id == (edit == PictureEdit.Detail ?
+                    Session.Player.Frame.Pose[new(Session.CurrentShot.Target(Session.Data.Arrangement!.DetailSlot!), "sprite")].Token :
+                    Session.Arranging ? Session.ShotPicture : Session.Sprite));
                 if (id == Motion.Solid) button.Content = "단색";
                 else
                 {

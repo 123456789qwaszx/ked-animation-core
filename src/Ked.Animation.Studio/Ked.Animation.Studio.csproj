@@ -5,11 +5,12 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
-    <Version>0.5.0</Version>
+    <Version>0.6.0</Version>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Packages/com.ked.animation.unity/Runtime/SceneLayout.cs" Link="SceneLayout.cs" />
+    <Compile Include="../../Packages/com.ked.animation.unity/Runtime/Composite*.cs" Link="%(Filename)%(Extension)" />
     <ProjectReference Include="../Ked.Animation.Authoring/Ked.Animation.Authoring.csproj" />
     <PackageReference Include="Avalonia.Desktop" Version="12.1.1" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.1" />

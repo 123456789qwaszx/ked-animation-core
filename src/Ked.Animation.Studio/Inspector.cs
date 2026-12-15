@@ -16,7 +16,7 @@ internal sealed partial class MainWindow
     private bool rebuilding;
     private readonly HashSet<string> openSections = ["변환", "정렬과 맞추기", "컨트롤 표시"];
     private readonly TextBlock keyCount = Label("", Accent, 12, true);
-    private static bool Percent(string property) => property.StartsWith("scale.") || property.StartsWith("color.") || property is "opacity" or "shader.wipe";
+    private static bool Percent(string property) => property.StartsWith("fx.") || property.StartsWith("scale.") || property.StartsWith("color.") || property is "opacity" or "shader.wipe";
     private static string Unit(string property) => Percent(property) ? "%" : property.StartsWith("rotation.") ? "°" :
         property.StartsWith("size.") || property.StartsWith("position.") || property.StartsWith("pivot.") ? "px" : "";
     private string DisplayValue(string property) => Number(Session.Number(property) * (Percent(property) ? 100d : 1));
@@ -188,6 +188,7 @@ internal sealed partial class MainWindow
             fields[property] = (title, box, key);
             Add(Line("85,*,28,32", title, box, Label(" " + Unit(property), Quiet, 11), key));
         }
+        if (Section("부분 합성")) AddMix(Add, Property);
         if (n.Rest.ContainsKey("shader.wipe")) Property("shader.wipe");
         if (Section("변환"))
             foreach (string property in new[] { "position.x", "position.y", "rotation.z", "scale.x", "scale.y", "opacity" }) Property(property);

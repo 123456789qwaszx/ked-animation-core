@@ -11,7 +11,7 @@ internal sealed record Links(string Group, string Clip);
 internal sealed record SelectionSet(string Name, string[] Nodes, string[] Channels, string? ActiveChannel = null);
 
 // Separate from the portable animation document. IDs, never display names, identify references.
-internal sealed class StudioData
+internal sealed partial class StudioData
 {
     public Dictionary<string, Links> Links { get; set; } = [];
     public Dictionary<string, Guide> Guides { get; set; } = [];
@@ -37,6 +37,7 @@ internal sealed class StudioData
         {
             Links.Remove(id);
             Guides.Remove(id);
+            Mixing.Remove(id);
             for (int i = Sets.Count - 1; i >= 0; i--)
             {
                 var set = Sets[i];
@@ -70,7 +71,17 @@ internal sealed class StudioData
         if (Art == null || Art.Any(k => k.Key is "" or Motion.Solid || k.Value == null || string.IsNullOrWhiteSpace(k.Value.Hash)))
             throw new InvalidDataException("원화 ID와 버전을 확인하세요.");
         Arrangement?.Validate(d);
-        return new SceneLayout(asset.Rig.Nodes, RenderLinks(d));
+        var layout = new SceneLayout(asset.Rig.Nodes, RenderLinks(d), CompileMix());
+        CompositeLayer.CheckChannels(layout.Composition, asset.Rig.RestPose());
+        foreach (var node in d.Nodes)
+            foreach (var key in node.Rest.Keys.Where(k => k.StartsWith("fx.")))
+                if (layout.Get(node.Id).Style?.effects.Any(f => key == "fx." + f.kind) != true)
+                    throw new InvalidDataException("효과 설정이 없습니다. " + node.Name + " / " + key);
+        if (Arrangement != null)
+            foreach (var shot in Arrangement.Shots)
+                foreach (var effect in CompileMix(shot).SelectMany(m => m.effects))
+                    if (!(effect.gain >= 0 && effect.gain <= 4)) throw new InvalidDataException("배치 강도 범위는 0~400%입니다.");
+        return layout;
     }
 }
 

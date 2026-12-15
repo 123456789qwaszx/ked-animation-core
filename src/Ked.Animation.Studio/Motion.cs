@@ -24,6 +24,9 @@ internal static class Motion
         ["drawOrder"] = "표시 순서",
         ["mask"] = "마스크 사용",
         ["shader.wipe"] = "와이프",
+        ["fx.tint"] = "틴트",
+        ["fx.flash"] = "플래시",
+        ["fx.wipe"] = "와이프 강도",
         ["color.r"] = "빨강",
         ["color.g"] = "초록",
         ["color.b"] = "파랑",
@@ -41,7 +44,7 @@ internal static class Motion
         var n = new NodeDocument { Name = name };
         foreach (var property in Labels.Keys)
         {
-            if (property is "sprite" or "shader.wipe" || sprite == null && property.StartsWith("color.")) continue;
+            if (property is "sprite" or "shader.wipe" || property.StartsWith("fx.") || sprite == null && property.StartsWith("color.")) continue;
             n.Rest[property] = property.StartsWith("scale.") || property.StartsWith("color.") || property == "opacity" ? 1f : 0f;
         }
         n.Rest["size.x"] = width;

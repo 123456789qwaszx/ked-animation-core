@@ -246,7 +246,7 @@ internal sealed partial class Session : IDisposable
     // A new axis in an existing vector should not move already authored neighbouring poses.
     private void GuardAdjacentPoses(AnimationDocument draftDocument, string id, string channel)
     {
-        if (Document.Track(id, channel) != null || !channel.Contains('.')) return;
+        if (channel.StartsWith("fx.") || Document.Track(id, channel) != null || !channel.Contains('.')) return;
         string family = channel[..(channel.LastIndexOf('.') + 1)];
         var siblings = Keys().Where(k => k.Node == id && k.Property.StartsWith(family, StringComparison.Ordinal)).ToArray();
         var before = siblings.Where(k => k.Time < Time).OrderByDescending(k => k.Time).FirstOrDefault();

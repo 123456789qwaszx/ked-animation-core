@@ -10,7 +10,7 @@ using Pose = Ked.Animation.Core.Pose;
 namespace Ked.Animation.Unity
 {
     // The host owns the mount. A replacement is built off-screen so a failed load preserves the live view.
-    internal sealed class UnityRigView : IDisposable
+    internal sealed partial class UnityRigView : IDisposable
     {
         private readonly RectTransform root;
         private readonly Dictionary<string, NodeView> index = new Dictionary<string, NodeView>(StringComparer.Ordinal);
@@ -35,11 +35,23 @@ namespace Ked.Animation.Unity
             var asset = clock.Asset;
             var rest = asset.Rig.RestPose();
             ValidateSprites(asset, rest);
-            if (resources.Layout != null) layout = new SceneLayout(asset.Rig.Nodes, resources.Layout);
+            if (resources.Layout != null) layout = new SceneLayout(asset.Rig.Nodes, resources.Layout, resources.Composition);
+            if (resources.Composition != null && resources.Composition.Length != 0)
+            {
+                if (layout == null || materials.Count != 0)
+                    throw new ArgumentException("Compositing requires a layout without custom material slots.");
+                CompositeLayer.CheckChannels(resources.Composition, rest);
+            }
             root = CreateRect("KED Animation", mount);
             root.gameObject.SetActive(false);
             try
             {
+                if (layout != null && layout.Composition.Length > 0)
+                {
+                    composite = new CompositeView(root, layout, asset.Rig.Nodes, sprites);
+                    Apply(clock.Frame);
+                    return;
+                }
                 var parents = new Dictionary<RectTransform, List<NodeView>>();
                 foreach (var node in asset.Rig.Nodes)
                 {
@@ -104,10 +116,15 @@ namespace Ked.Animation.Unity
         }
 
         public void Show() => root.gameObject.SetActive(true);
-        public RectTransform GetNode(string id) => index[id].Rect;
+        public RectTransform GetNode(string id) => composite != null ? composite.Nodes[id] : index[id].Rect;
 
         public void Apply(RigFrame frame)
         {
+            if (composite != null)
+            {
+                composite.Apply(frame);
+                return;
+            }
             if (layout != null)
             {
                 int position = 0;
@@ -140,6 +157,7 @@ namespace Ked.Animation.Unity
         {
             if (disposed) return;
             disposed = true;
+            composite?.Dispose();
             if (root != null)
             {
                 root.gameObject.SetActive(false);

@@ -32,6 +32,7 @@ namespace Ked.Animation.Unity
     public sealed class UnityVisuals
     {
         [NonSerialized] public VisualLink[] Layout;
+        [NonSerialized] public CompositeLayer[] Composition;
         public SpriteSlot[] Sprites = Array.Empty<SpriteSlot>();
         public MaterialSlot[] Materials = Array.Empty<MaterialSlot>();
 

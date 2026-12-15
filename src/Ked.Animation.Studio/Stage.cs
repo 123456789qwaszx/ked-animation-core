@@ -19,9 +19,9 @@ internal sealed partial class Stage(MainWindow host) : Surface(host)
     private static bool InsideWipe(SKPoint p, SKRect r, float wipe) =>
         .81f * (p.X - r.Left) / r.Width + .19f * (r.Bottom - p.Y) / r.Height < 1.09f * wipe - .03f;
 
-    private static bool Contains(Hit hit, SKPoint p)
+    private bool Contains(Hit hit, SKPoint p)
     {
-        if (!hit.Clip.Contains(p)) return false;
+        if (!hit.Clip.Contains(p) || composite?.Allows(hit.Id, p.X, p.Y) == false) return false;
         var local = hit.Inverse.MapPoint(p);
         var r = hit.Local;
         if (!r.Contains(local) || !InsideWipe(local, r, hit.Wipe)) return false;
@@ -62,6 +62,7 @@ internal sealed partial class Stage(MainWindow host) : Surface(host)
             }
             return visible;
         }
+        DrawComposition(c, stage, Visible);
         SKMatrix? selected = null;
         SKRect parentClip = stage;
         handles.Clear();
@@ -83,6 +84,7 @@ internal sealed partial class Stage(MainWindow host) : Surface(host)
             {
                 var bitmap = sprite.Token == Motion.Solid ? null : S.Bitmap(sprite.Token);
                 if (!S.Locked.Contains(id)) hits.Add(new(id, inv, rect, clip, bitmap, wipe));
+                if (composite != null) continue;
                 c.Save();
                 c.ClipRect(clip);
                 c.Concat(in m);

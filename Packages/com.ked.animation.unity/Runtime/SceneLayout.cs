@@ -42,7 +42,9 @@ namespace Ked.Animation.Presentation
             internal readonly string Id;
             internal readonly int Index;
             internal readonly List<Layer> Children = new List<Layer>();
-            internal Layer? Group, Source;
+            internal Layer? Group, Source, Matte;
+            internal CompositeLayer? Style;
+            internal bool MatteOnly;
             internal float Order, Alpha;
             internal ClipBounds? Mask, Clip;
             internal Layer(string id,int index) { Id=id; Index=index; }
@@ -54,7 +56,13 @@ namespace Ked.Animation.Presentation
         private static readonly Comparison<Layer> Compare = (a,b) =>
             a.Order==b.Order ? a.Index.CompareTo(b.Index) : a.Order.CompareTo(b.Order);
 
-        public SceneLayout(IReadOnlyList<RigNode> nodes,VisualLink[] links)
+        internal int Count => layers.Count;
+        internal IReadOnlyList<Layer> Roots => roots;
+        internal Layer Get(string id) => layers.TryGetValue(id, out var layer) ? layer :
+            throw new ArgumentException("합성 대상을 찾을 수 없습니다. " + id);
+        internal CompositeLayer[] Composition { get; }
+
+        public SceneLayout(IReadOnlyList<RigNode> nodes,VisualLink[] links,CompositeLayer[]? composition = null)
         {
             if(links.Length!=nodes.Count)throw new ArgumentException("표시 관계 개수가 맞지 않습니다.");
             foreach(var link in links)
@@ -76,6 +84,8 @@ namespace Ked.Animation.Presentation
                 Check(layer,true);
                 Check(layer,false);
             }
+            Composition = composition ?? Array.Empty<CompositeLayer>();
+            CompositeLayer.Bind(this, Composition);
         }
 
         private static void Check(Layer start,bool group)

@@ -3,7 +3,7 @@ using SkiaSharp;
 
 namespace Ked.Animation.Studio.Tests;
 
-// Isolated M02 render probes. These operations are not part of the Studio renderer yet.
+// Original Skia probes from M02. CompositeTests exercises the shared M04 implementation.
 [TestFixture]
 public sealed class CompositingProbeTests
 {

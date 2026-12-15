@@ -1,12 +1,20 @@
-# KED Animation Unity 0.3.2
+# KED Animation Unity 0.4.0
 
 Unity 6000.3.16f1, URP 17.3, UGUI 2.0을 사용한 연출 재생 프로젝트다. 코어는 .NET Standard 2.1을 유지한다. 데모만 Input System 1.19.0을 사용한다.
 
 ## Motion Studio에서 내보낸 파일
 
-KedMotionSource는 .motion.json의 ked-motion/1과 ked-motion/2 묶음을 읽는다. 1600 × 900 기준 Canvas 아래 새 빈 RectTransform에 컴포넌트를 추가한다. Motion 필드에는 .motion.json을 넣고 와이프를 사용하는 경우 Wipe Shader에 패키지의 KedWipe.shader를 지정한다. 자동으로 함께 붙는 KedAnimationPlayer의 Animation Json은 비워 둔다. 이 컴포넌트는 별도 슬롯 지정 없이 번들에 포함된 PNG로 텍스처와 스프라이트를 만든다.
+KedMotionSource는 .motion.json의 ked-motion/1, /2, /3 묶음을 읽는다. 1600 × 900 기준 Canvas 아래 새 빈 RectTransform에 컴포넌트를 추가한다. Motion 필드에는 .motion.json을 넣고 /1·/2에서 와이프를 사용하는 경우 Wipe Shader에 패키지의 KedWipe.shader를 지정한다. 자동으로 함께 붙는 KedAnimationPlayer의 Animation Json은 비워 둔다. 이 컴포넌트는 별도 슬롯 지정 없이 번들에 포함된 PNG로 텍스처와 스프라이트를 만든다.
 
 동적으로 바꾸려면 `source.Load(json, wipeShader, play: true)`를 호출한다. 교체 성공 후 이전 번들의 리소스를 해제한다. 실패 시 이전 플레이어와 그림을 유지한다. 호스트가 스프라이트를 직접 관리하는 기존 경로에는 KedAnimationPlayer.Load를 사용한다. 두 형식의 JSON을 구분한다. 소스가 없는 실행 프로젝트의 코드 경로에는 저작 라이브러리가 필요 없다.
+
+### 부분 합성 장면
+
+`Composite.motion.json`은 Studio 0.6.0의 ked-motion/3 예제다. 이 형식은 PNG를 읽은 뒤 Studio와 같은 C# 코드로 1600 × 900 화면을 합성한다. 와이프도 이 경로에서 계산하므로 셰이더를 연결할 필요가 없다. 호스트의 Canvas 기준 크기를 일치시킨다. GetNode는 리그의 변환과 크기를 담은 RectTransform을 돌려준다. 표시 결과는 별도의 RawImage 한 장이다. 개별 노드의 Image나 Material을 바꾸는 코드는 이 형식에서 사용할 수 없다.
+
+`UnityVisuals.Composition`으로 직접 공급할 경우 Layout, 읽기 가능한 전체 크기 스프라이트, 빈 Materials를 사용한다. 패킹된 아틀라스나 잘라 낸 서브 스프라이트는 거부한다. 알파 선곱 sRGB 바이트로 합성한 뒤 기본 UGUI용으로 선곱을 풀어 업로드한다. Linear 프로젝트의 최종 배경 혼합, 텍스처 업로드와 CPU 비용은 대상 기기에서 따로 측정한다.
+
+**실기 확인** · Studio ZIP의 파일을 `Assets/Composite.motion.json`으로 복사해 Play Mode의 `CompositeExportKeepsTheRimAndRestoresPixelsAfterSeek`를 직접 실행한다. 14f의 금빛 테두리, 바깥 투명 영역, 48f의 B만 남는 상태, 90f의 빈 화면, 다시 14f의 픽셀 복원을 확인한다. 별도로 Game 뷰에서 위쪽 청록색 A와 아래쪽 붉은 B의 상하 방향 및 테두리를 Studio 참고 화면과 대조한다. 참조 DLL 빌드에는 Play Mode 실행이 포함되지 않는다.
 
 ### 독립 표시 관계
 

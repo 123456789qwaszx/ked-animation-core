@@ -51,6 +51,40 @@ namespace Ked.Animation.Unity.Tests
             return result;
         }
 
+        [Test, Explicit("Copy Composite.motion.json from Studio 0.6.0 to Assets before running in Play Mode.")]
+        public void CompositeExportKeepsTheRimAndRestoresPixelsAfterSeek()
+        {
+            var composite = Mount();
+            var source = composite.gameObject.AddComponent<KedMotionSource>();
+            string path = System.IO.Path.Combine(Application.dataPath, "Composite.motion.json");
+            source.Load(System.IO.File.ReadAllText(path), play: false);
+            var image = composite.GetComponentInChildren<RawImage>();
+            Assert.That(image.uvRect, Is.EqualTo(new Rect(0, 1, 1, -1)));
+            Assert.That(composite.GetComponentsInChildren<Image>(), Is.Empty);
+            var texture = (Texture2D)image.texture;
+            Assert.That(texture.width, Is.EqualTo(1600));
+            Assert.That(texture.height, Is.EqualTo(900));
+            composite.Seek(14d / 30);
+            // Raw rows follow the Studio top-left convention. The UV rectangle flips them for UGUI.
+            var at14 = texture.GetPixels32();
+            Assert.That(at14[275 * 1600 + 182].a, Is.Zero);
+            Assert.That(at14[135 * 1600 + 732], Is.EqualTo(new Color32(255, 229, 170, 255)));
+            Assert.That(at14[275 * 1600 + 732].a, Is.EqualTo(255));
+            Assert.That(at14[625 * 1600 + 868].a, Is.EqualTo(255));
+            composite.Seek(48d / 30);
+            var at48 = texture.GetPixels32();
+            Assert.That(at48[275 * 1600 + 732].a, Is.Zero);
+            Assert.That(at48[625 * 1600 + 868].a, Is.EqualTo(255));
+            composite.Seek(3);
+            Assert.That(Array.Exists(texture.GetPixels32(), c => c.a != 0), Is.False);
+            composite.Seek(14d / 30);
+            var again = texture.GetPixels32();
+            for (int i = 0; i < again.Length; ++i)
+                if (!again[i].Equals(at14[i])) Assert.Fail("Different pixel at " + i);
+            composite.Unload();
+            Assert.That(composite.GetComponentInChildren<RawImage>(), Is.Null);
+        }
+
         [Test, Explicit("Copy the unmodified Studio example to Assets/Counter.motion.json before running in Play Mode.")]
         public void CounterExportHasIndependentPortraitsAndOneImpactPerShot()
         {

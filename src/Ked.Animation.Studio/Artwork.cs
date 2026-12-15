@@ -55,7 +55,7 @@ internal sealed record Artwork(string Hash, int Version, int Width, int Height, 
     }
 }
 
-internal enum PictureEdit { Add, Default, Key, Shot }
+internal enum PictureEdit { Add, Default, Key, Shot, Detail }
 
 internal sealed partial class Session
 {
@@ -74,6 +74,7 @@ internal sealed partial class Session
         if (Data.Arrangement is not { } pair) yield break;
         foreach (var shot in pair.Shots)
         {
+            if (shot.DetailPicture == id) yield return shot.Name + " · 보조 그림";
             if (shot.Picture == id) yield return shot.Name + " · 개별 그림";
             else if (shot.Picture == null &&
                 (Document.Nodes.Single(n => n.Id == pair.Slot).Rest["sprite"].Token == id ||
@@ -112,13 +113,13 @@ internal sealed partial class Session
         {
             if (imported != null) data.Art.Add(id, imported);
         }
-        if (edit == PictureEdit.Shot)
+        if (edit is PictureEdit.Shot or PictureEdit.Detail)
         {
             if (!Arranging) throw new InvalidOperationException("배치를 먼저 선택하세요.");
             Commit((_, data) =>
             {
                 Register(data);
-                data.Arrangement = data.Arrangement!.Replace(CurrentShot with { Picture = id });
+                data.Arrangement = data.Arrangement!.Replace(edit == PictureEdit.Shot ? CurrentShot with { Picture = id } : CurrentShot with { DetailPicture = id });
             }, Capture());
             return;
         }

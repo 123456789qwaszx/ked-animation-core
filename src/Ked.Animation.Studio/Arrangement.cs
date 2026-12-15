@@ -5,7 +5,8 @@ using Ked.Animation.Presentation;
 namespace Ked.Animation.Studio;
 
 // Studio edits whole frames. The exported animation and its two clocks use seconds.
-internal sealed record Shot(string Id, string Name, int Start, int Length, float X, float Y, string? Picture = null)
+internal sealed record Shot(string Id, string Name, int Start, int Length, float X, float Y, string? Picture = null,
+    string? DetailPicture = null, EffectOverride[]? Effects = null)
 {
     public const int Entry = 8, Exit = 6, Minimum = Entry + Exit;
     public string Target(string sourceId) => Id + "_" + sourceId;
@@ -42,10 +43,12 @@ internal readonly record struct ShotTime(Shot Shot, int Fps, double SourceDurati
     }
 }
 
-internal sealed record Arrangement(string ClipId, string Slot, Shot[] Shots)
+internal sealed record Arrangement(string ClipId, string Slot, Shot[] Shots, string? DetailSlot = null)
 {
     public void Validate(AnimationDocument source)
     {
+        if (DetailSlot != null && (DetailSlot == Slot || !source.Nodes.Any(n => n.Id == DetailSlot && n.Rest.ContainsKey("sprite"))))
+            throw new InvalidDataException("보조 그림에는 별도 레이어를 선택하세요.");
         if (source.Clips[0].Id != ClipId || !source.Nodes.Any(n => n.Id == Slot && n.Rest.ContainsKey("sprite")))
             throw new InvalidDataException("배치가 참조하는 원본 클립과 그림 슬롯을 유지하세요.");
         if (source.Clips[0].Duration * source.FramesPerSecond <= Shot.Minimum + 1e-8)
@@ -53,7 +56,7 @@ internal sealed record Arrangement(string ClipId, string Slot, Shot[] Shots)
         if (Shots is not { Length: 2 } || Shots.Any(s => s == null || !Guid.TryParseExact(s.Id, "N", out _) ||
             string.IsNullOrWhiteSpace(s.Name) || !float.IsFinite(s.X) || !float.IsFinite(s.Y) ||
             s.Start < 0 || s.Length < Shot.Minimum || (long)s.Start + s.Length > 3600L * source.FramesPerSecond ||
-            s.Picture is "") || Shots[0].Id == Shots[1].Id)
+            s.Picture is "" || s.DetailPicture is "" || s.DetailPicture != null && DetailSlot == null) || Shots[0].Id == Shots[1].Id)
             throw new InvalidDataException("두 배치의 ID와 시작·길이를 확인하세요. 최소 14f, 장면 최대 1시간입니다.");
     }
 
@@ -64,9 +67,9 @@ internal sealed record Arrangement(string ClipId, string Slot, Shot[] Shots)
     }
 }
 
-internal sealed record ArrangementPreview(AnimationAsset Asset, VisualLink[] Links)
+internal sealed record ArrangementPreview(AnimationAsset Asset, VisualLink[] Links, CompositeLayer[] Composition)
 {
-    public SceneLayout Layout { get; } = new(Asset.Rig.Nodes, Links);
+    public SceneLayout Layout { get; } = new(Asset.Rig.Nodes, Links, Composition);
 }
 
 internal static class ArrangementCompiler
@@ -78,11 +81,13 @@ internal static class ArrangementCompiler
         var clip = source.Clips.Single();
         var result = new AnimationDocument { FramesPerSecond = source.FramesPerSecond };
         var links = new List<VisualLink>();
+        var composition = new List<CompositeLayer>();
         if (clip.Tracks.Count > 0)
             result.Clips.Add(new ClipDocument { Id = clip.Id, Name = clip.Name, Duration = clip.Duration, Tracks = clip.Tracks });
 
         foreach (var shot in arrangement.Shots)
         {
+            composition.AddRange(data.CompileMix(shot));
             var root = Motion.Node(shot.Name);
             root.Id = shot.Id;
             root.Rest["position.x"] = shot.X;
@@ -99,6 +104,7 @@ internal static class ArrangementCompiler
                     Rest = new(node.Rest)
                 };
                 if (node.Id == arrangement.Slot && shot.Picture != null) target.Rest["sprite"] = shot.Picture;
+                if (node.Id == arrangement.DetailSlot && shot.DetailPicture != null) target.Rest["sprite"] = shot.DetailPicture;
                 result.Nodes.Add(target);
                 var link = data.Links[node.Id];
                 links.Add(new()
@@ -112,20 +118,23 @@ internal static class ArrangementCompiler
             var layer = new LayerDocument { Name = shot.Name };
             result.Layers.Add(layer);
             var time = shot.Timing(source);
-            if (clip.Tracks.Count > 0) AddSegments(layer, clip, time, arrangement.Slot);
+            if (clip.Tracks.Count > 0) AddSegments(layer, clip, time, arrangement);
             var visibility = VisibilityClip(clip, time);
             result.Clips.Add(visibility);
             layer.Placements.Add(new() { ClipId = visibility.Id, Start = time.Start });
         }
-        return new(result.Compile(), [.. links]);
+        var asset = result.Compile();
+        CompositeLayer.CheckChannels([.. composition], asset.Rig.RestPose());
+        return new(asset, [.. links], [.. composition]);
     }
 
-    private static void AddSegments(LayerDocument layer, ClipDocument clip, ShotTime t, string slot)
+    private static void AddSegments(LayerDocument layer, ClipDocument clip, ShotTime t, Arrangement arrangement)
     {
         var targets = clip.Tracks.Select(track => track.Channel.Node).Distinct().ToDictionary(id => id, t.Shot.Target);
-        var slotChannel = new ChannelRef(slot, "sprite");
-        var mask = t.Shot.Picture == null ? null :
-            clip.Tracks.Select(track => track.Channel).Where(c => c != slotChannel).ToList();
+        var mask = t.Shot.Picture == null && t.Shot.DetailPicture == null ? null :
+            clip.Tracks.Select(track => track.Channel).Where(c => c.Property != "sprite" ||
+                !(c.Node == arrangement.Slot && t.Shot.Picture != null ||
+                  c.Node == arrangement.DetailSlot && t.Shot.DetailPicture != null)).ToList();
         void Segment(double offset, double length, double from, double to, double speed = 1)
         {
             layer.Placements.Add(new()

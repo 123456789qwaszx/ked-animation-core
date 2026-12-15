@@ -186,7 +186,7 @@ internal static partial class Demo
         }
     }
 
-    private static void Fox(SKCanvas c, bool wink)
+    private static void Fox(SKCanvas c, bool wink, bool eyes = true)
     {
         using var ink = Paint("#fff4d6");
         c.DrawCircle(140, 140, 135, ink);
@@ -203,9 +203,7 @@ internal static partial class Demo
         Polygon(c, ink, 63, 90, 65, 59, 90, 83);
         Polygon(c, ink, 215, 90, 213, 59, 189, 83);
         c.DrawOval(140, 166, 14, 10, ink);
-        c.DrawOval(97, 132, 10, 15, ink);
-        if (!wink) c.DrawOval(183, 132, 10, 15, ink);
-        else Polygon(c, ink, 166, 134, 197, 118, 197, 129, 182, 133, 197, 139, 197, 147);
+        if (eyes) FoxEyes(c, wink, ink);
         ink.Style = SKPaintStyle.Stroke;
         ink.StrokeCap = SKStrokeCap.Round;
         ink.StrokeWidth = 6;
@@ -218,5 +216,12 @@ internal static partial class Demo
         ink.Color = SKColor.Parse("#f47764");
         c.DrawOval(77, 155, 16, 8, ink);
         c.DrawOval(203, 155, 16, 8, ink);
+    }
+
+    private static void FoxEyes(SKCanvas c, bool wink, SKPaint ink)
+    {
+        c.DrawOval(97, 132, 10, 15, ink);
+        if (!wink) c.DrawOval(183, 132, 10, 15, ink);
+        else Polygon(c, ink, 166, 134, 197, 118, 197, 129, 182, 133, 197, 139, 197, 147);
     }
 }

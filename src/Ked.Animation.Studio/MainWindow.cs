@@ -115,6 +115,7 @@ internal sealed partial class MainWindow : Window
         Session.EditScene((d, data) =>
         {
             data.Links[id] = data.Links[duplicate.Id];
+            if (data.Mixing.TryGetValue(duplicate.Id, out var mix)) data.Mixing[id] = mix;
             if (data.Guides.TryGetValue(duplicate.Id, out var guide)) data.Guides[id] = guide;
             var copy = AnimationDocument.Load(d.Save());
             var n = copy.Nodes.Single(n => n.Id == duplicate.Id);

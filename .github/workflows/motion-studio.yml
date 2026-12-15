@@ -55,9 +55,12 @@ jobs:
           Copy-Item artifacts/examples/Counter-*f.png, artifacts/examples/KED-Motion-Placements.png artifacts/studio/Reference/
           Copy-Item artifacts/examples/Landing*.* artifacts/studio/
           Copy-Item artifacts/examples/KED-Motion-Registration.png, artifacts/examples/KED-Motion-CurveTools.png, artifacts/examples/KED-Motion-Landing.png artifacts/studio/Reference/
+          Copy-Item artifacts/examples/Composite*.* artifacts/studio/
+          Copy-Item artifacts/examples/KED-Motion-Composite.png, artifacts/examples/KED-Motion-Effects.png artifacts/studio/Reference/
+          Copy-Item docs/STUDIO-M04.md artifacts/studio/
           Copy-Item docs/STUDIO.md artifacts/studio/
       - uses: actions/upload-artifact@v4
         with:
-          name: KED-Motion-Studio-0.5.0-win-x64
+          name: KED-Motion-Studio-0.6.0-win-x64
           path: artifacts/studio/
           if-no-files-found: error

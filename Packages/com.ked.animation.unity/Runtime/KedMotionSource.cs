@@ -29,6 +29,7 @@ namespace Ked.Animation.Unity
             public string animation = "";
             public Picture[] images = null;
             public VisualLink[] layout = null;
+            public CompositeLayer[] composition = null;
         }
 
         private KedAnimationPlayer player;
@@ -43,9 +44,12 @@ namespace Ked.Animation.Unity
         public void Load(string json, Shader shader = null, bool play = true)
         {
             var file = JsonUtility.FromJson<Bundle>(json);
+            bool composite = file?.format == "ked-motion/3";
             if (file == null || file.images == null ||
-                (file.format != "ked-motion/1" && (file.format != "ked-motion/2" || file.layout == null)))
-                throw new FormatException("Expected a Motion Studio export (ked-motion/1 or ked-motion/2).");
+                (file.format != "ked-motion/1" && file.format != "ked-motion/2" && !composite) ||
+                (file.format != "ked-motion/1" && file.layout == null) ||
+                composite != (file.composition != null && file.composition.Length != 0))
+                throw new FormatException("Expected a Motion Studio export (ked-motion/1, /2 or /3).");
 
             var asset = AnimationJson.Deserialize(file.animation);
             var next = new List<Object>();
@@ -57,7 +61,7 @@ namespace Ked.Animation.Unity
                     byte[] png = Convert.FromBase64String(item.png);
                     var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
                     next.Add(texture);
-                    if (!texture.LoadImage(png, true)) throw new FormatException("Invalid image " + item.id);
+                    if (!texture.LoadImage(png, !composite)) throw new FormatException("Invalid image " + item.id);
                     texture.wrapMode = TextureWrapMode.Clamp;
                     var rect = new Rect(0, 0, texture.width, texture.height);
                     var sprite = Sprite.Create(texture, rect, new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect);
@@ -69,7 +73,7 @@ namespace Ked.Animation.Unity
                 Material wipe = null;
                 foreach (var pair in asset.Rig.RestPose())
                 {
-                    if (pair.Key.Property != "shader.wipe") continue;
+                    if (composite || pair.Key.Property != "shader.wipe") continue;
                     if (shader == null) throw new ArgumentException("Assign KedWipe to Wipe Shader.");
                     if (wipe == null)
                     {
@@ -84,7 +88,12 @@ namespace Ked.Animation.Unity
                     });
                 }
                 player = GetComponent<KedAnimationPlayer>();
-                player.Load(asset, new UnityVisuals { Layout = file.format == "ked-motion/2" ? file.layout : null, Sprites = sprites.ToArray(), Materials = materials.ToArray() }, play);
+                player.Load(asset, new UnityVisuals
+                {
+                    Layout = file.format == "ked-motion/1" ? null : file.layout,
+                    Composition = composite ? file.composition : null,
+                    Sprites = sprites.ToArray(), Materials = materials.ToArray()
+                }, play);
             }
             catch
             {

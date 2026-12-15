@@ -85,7 +85,7 @@ internal static class MotionFile
     private sealed record ImageEntry(string id, byte[] png);
     private sealed record Project(string format, JsonElement project, ImageEntry[] images, StudioData? studio = null);
     internal static IEnumerable<string> Tokens(AnimationDocument d, StudioData? data) =>
-        PictureBank.Used(d).Concat((data?.Arrangement?.Shots ?? []).Select(s => s.Picture)
+        PictureBank.Used(d).Concat((data?.Arrangement?.Shots ?? []).SelectMany(s => new[] { s.Picture, s.DetailPicture })
             .OfType<string>().Where(id => id != Motion.Solid)).Distinct();
 
     private static IEnumerable<string> Used(AnimationDocument d, StudioData? data) =>
@@ -101,24 +101,25 @@ internal static class MotionFile
     private static ImageEntry[] Entries(AnimationDocument d, PictureBank bank, StudioData? data) =>
         Used(d, data).Select(id => new ImageEntry(id, bank[id].Png)).ToArray();
 
+    private static string Format(StudioData? data) => data == null ? "ked-motion-project/1" :
+        data.Mixing?.Count > 0 || data.Arrangement?.DetailSlot != null ? "ked-motion-project/5" :
+        data.Art?.Count > 0 ? "ked-motion-project/4" :
+        data.Arrangement == null ? "ked-motion-project/2" : "ked-motion-project/3";
+
     public static byte[] Save(AnimationDocument d, PictureBank bank, StudioData? data = null)
     {
         Motion.Validate(d);
         using var json = JsonDocument.Parse(d.Save());
         data?.Validate(d, d.Compile());
         ValidatePictures(d, bank, data);
-        string format = data == null ? "ked-motion-project/1" : data.Art.Count > 0 ? "ked-motion-project/4" :
-            data.Arrangement == null ? "ked-motion-project/2" : "ked-motion-project/3";
+        string format = Format(data);
         return JsonSerializer.SerializeToUtf8Bytes(new Project(format, json.RootElement, Entries(d, bank, data), data));
     }
 
     public static (AnimationDocument Document, PictureBank Pictures, StudioData Data) Read(byte[] bytes)
     {
         var file = JsonSerializer.Deserialize<Project>(bytes);
-        if (file?.images == null || file.format is not ("ked-motion-project/1" or "ked-motion-project/2" or "ked-motion-project/3" or "ked-motion-project/4") ||
-            (file.format == "ked-motion-project/1") != (file.studio == null) ||
-            (file.format == "ked-motion-project/4") != (file.studio?.Art?.Count > 0) ||
-            file.format != "ked-motion-project/4" && (file.format == "ked-motion-project/3") != (file.studio?.Arrangement != null))
+        if (file?.images == null || file.format != Format(file.studio))
             throw new InvalidDataException("편집용 .kedmotion 파일을 선택하세요.");
         var d = AnimationDocument.Load(file.project.GetRawText());
         Motion.Validate(d);
@@ -143,11 +144,14 @@ internal static class MotionFile
     {
         Motion.Validate(d);
         var asset = d.Compile();
-        data?.Validate(d, asset);
+        var original = data?.Validate(d, asset);
         var placed = data?.Arrangement is { } arrangement ? ArrangementCompiler.Build(d, data, arrangement) : null;
         var animation = AnimationJson.Serialize(placed?.Asset ?? asset);
         ValidatePictures(d, bank, data);
         var images = Tokens(d, data).Select(id => new ImageEntry(id, bank.RenderPng(id, data))).ToArray();
+        if ((placed?.Layout ?? original)?.Composition is { Length: > 0 } composition)
+            return JsonSerializer.SerializeToUtf8Bytes(new { format = "ked-motion/3", animation, images,
+                layout = placed?.Links ?? data!.RenderLinks(d), composition }, new JsonSerializerOptions { IncludeFields = true });
         if (data != null && (placed != null || d.Nodes.Any(n => data.Links[n.Id] != new Links(n.ParentId ?? "", n.ParentId ?? ""))))
             return JsonSerializer.SerializeToUtf8Bytes(new { format = "ked-motion/2", animation, images, layout = placed?.Links ?? data.RenderLinks(d) },
                 new JsonSerializerOptions { IncludeFields = true });
