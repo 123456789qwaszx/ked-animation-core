@@ -1,4 +1,8 @@
 <linker>
   <!-- The DataContract JSON reader constructs private schema types through reflection. -->
   <assembly fullname="Ked.Animation.Core" preserve="all" />
+  <assembly fullname="Ked.Animation.Unity">
+    <type fullname="Ked.Animation.Unity.KedMotionSource/Bundle" preserve="all" />
+    <type fullname="Ked.Animation.Unity.KedMotionSource/Picture" preserve="all" />
+  </assembly>
 </linker>

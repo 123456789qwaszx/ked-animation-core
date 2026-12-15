@@ -122,6 +122,43 @@ namespace Ked.Animation.Unity.Tests
             Assert.That(foreign.activeInHierarchy, Is.True);
         }
 
+        [System.Serializable]
+        private sealed class Export
+        {
+            public string format = "ked-motion/1";
+            public string animation;
+            public ExportImage[] images;
+        }
+
+        [System.Serializable]
+        private sealed class ExportImage
+        {
+            public string id = "test";
+            public string png;
+        }
+
+        [Test]
+        public void StudioImageIsBoundAndFailedReplacementPreservesTheLiveView()
+        {
+            var source = player.gameObject.AddComponent<KedMotionSource>();
+            var texture = new Texture2D(8, 4);
+            var image = new ExportImage { png = System.Convert.ToBase64String(texture.EncodeToPNG()) };
+            Object.Destroy(texture);
+            var rest = new Pose { [new ChannelId("a", "sprite")] = image.id };
+            var rig = new Rig(new[] { new RigNode("a") }, rest);
+            var clip = new AnimationClip("motion", 1, new Track[0], new[] { new Marker(1, "end") });
+            var layer = new TimelineLayer("motion", new[] { new ClipInstance(clip) });
+            var asset = AnimationAsset.FromTimeline(rig, new[] { clip }, new AnimationTimeline(new[] { layer }));
+            var export = new Export { animation = AnimationJson.Serialize(asset), images = new[] { image } };
+            source.Load(JsonUtility.ToJson(export), play: false);
+            var node = player.GetNode("a");
+            Assert.That(node.GetComponent<Image>().sprite.rect.size, Is.EqualTo(new Vector2(8, 4)));
+            Assert.That(player.IsPlaying, Is.False);
+            image.id = "missing";
+            Assert.Throws<System.ArgumentException>(() => source.Load(JsonUtility.ToJson(export)));
+            Assert.That(player.GetNode("a"), Is.SameAs(node));
+        }
+
         [Test]
         public void ParentTransformAndDrawOrderMatchTheFrame()
         {
