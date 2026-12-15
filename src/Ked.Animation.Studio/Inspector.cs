@@ -147,6 +147,13 @@ internal sealed partial class MainWindow
         nameBox.Name = "NodeName";
         nameBox.IsEnabled = !s.ReadOnly;
         Add(Line("54,*", Label("이름", Quiet), nameBox));
+        if (n.Rest.ContainsKey("sprite") && s.Sprite is not ("" or Motion.Solid))
+        {
+            var source = s.SourceOf(s.Sprite);
+            Add(Line("*,6,*", Btn("원본 갱신", () => _ = ReviewArt(false), "등록점 맞추기와 공유 원화 수정", Active, Accent),
+                new Border(), Btn("다시 연결", () => _ = ReviewArt(true), source.File)));
+            Add(Label($"원화 v{source.Version}    ·    {source.Width} × {source.Height}    ·    {s.Uses(s.Sprite).Count()}곳 참조", Quiet, 11));
+        }
         if (s.Multi && Section("정렬과 맞추기")) AddAlignment(Add);
         if (s.Data.Guides.TryGetValue(n.Id, out var guide) && Section("컨트롤 표시")) AddGuide(Add, guide);
         if (Section("계층과 이미지"))
@@ -155,9 +162,13 @@ internal sealed partial class MainWindow
             if (n.Rest.ContainsKey("sprite"))
             {
                 spriteToggle = Btn("◇", () => Change(() => s.PutKey("sprite")), "그림 교체 키");
-                Add(Line("*,5,54,5,54,5,32", Btn("PNG 교체", () => _ = Import(true)), new Border(),
-                    Btn("목록", () => _ = PickSprite(), "프로젝트의 그림 선택"), new Border(),
-                    Btn("숨김", () => Change(() => s.Set("sprite", "")), "빈 이미지로 변경합니다."), new Border(), spriteToggle));
+                Add(Line("*,5,52,5,52,5,30", Btn("기본 PNG", () => _ = Import(PictureEdit.Default)), new Border(),
+                    Btn("목록", () => _ = PickSprite(PictureEdit.Default)), new Border(),
+                    Btn("숨김", () => Change(() => s.ApplyPicture("", PictureEdit.Default))), new Border(), spriteToggle));
+                Add(Line("*,5,52,5,52", Btn("이미지 키 기록", () => _ = PickSprite(PictureEdit.Key)), new Border(),
+                    Btn("PNG", () => _ = Import(PictureEdit.Key)), new Border(),
+                    Btn("빈 키", () => Change(() => s.ApplyPicture("", PictureEdit.Key)))));
+
             }
 
         }

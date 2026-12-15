@@ -28,6 +28,11 @@ internal sealed partial class MainWindow
         if (await MayLeave()) Switch(Demo.Counter(), "반격 컷인");
     }
 
+    private async Task OpenLanding()
+    {
+        if (await MayLeave()) Switch(Demo.Landing(), "착지 컷인");
+    }
+
     private void FocusEditor()
     {
         if (Session.Arranging) shots.Focus();
@@ -79,7 +84,7 @@ internal sealed partial class MainWindow
         firstShot = Btn("배치 A", () => PickShot(0));
         secondShot = Btn("배치 B", () => PickShot(1));
         resetSlot = Btn("원본 그림 복원", () => Change(() => Session.UpdateShot(Session.CurrentShot with { Picture = null })));
-        var fields = Rows("43,40,40,40,33,40,40,40,36,38,40",
+        var fields = Rows("43,40,40,40,33,40,40,40,36,38,40,43",
             Line("*,Auto", Label("배치 편집", Ink, 16, true), Across(firstShot, secondShot)),
             Line("48,*", Label("이름", Quiet), shotName),
             Line("*,Auto", Label("시간", Ink, 14, true), Label("프레임  ·  최소 14", Quiet, 12)),
@@ -88,8 +93,8 @@ internal sealed partial class MainWindow
             Line("*,Auto", Label("위치 보정", Ink, 14, true), Label("px", Quiet)),
             Line("26,*,12,26,*", Label("X", Quiet), shotX, new Border(), Label("Y", Quiet), shotY),
             Label("그림 슬롯", Ink, 14, true), shotSlot,
-            Line("*,6,*", Btn("PNG 교체", () => _ = Import(true)), new Border(), Btn("그림 목록", () => _ = PickSprite())),
-            resetSlot);
+            Line("*,6,*", Btn("PNG 교체", () => _ = Import(PictureEdit.Shot)), new Border(), Btn("그림 목록", () => _ = PickSprite())),
+            resetSlot, Btn("착지 예제 열기", () => _ = OpenLanding(), "원화 등록점과 곡선 편집 예제", Active, Accent));
         var inspectorArea = Box(new ScrollViewer { Content = fields }, SurfaceColor, 16, 8);
         var monitor = Rows("42,*", Box(Line("*,Auto", Across(Label("공유 원본", Accent, 12, true), sourceInfo),
             Label("선택한 배치만 수정됩니다", Quiet, 12)), Deep, 16), shotStage);

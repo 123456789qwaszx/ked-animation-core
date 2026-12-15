@@ -179,7 +179,7 @@ internal sealed partial class Stage
                 {
                     pen.Style = SKPaintStyle.Fill;
                     pen.Color = pen.Color.WithAlpha(72);
-                    using var ghost = SKImage.FromBitmap(S.Pictures[image.Token].Bitmap);
+                    using var ghost = SKImage.FromBitmap(S.Bitmap(image.Token));
                     canvas.DrawImage(ghost, bounds, new SKSamplingOptions(SKFilterMode.Linear), pen);
                 }
                 canvas.Restore();

@@ -173,7 +173,7 @@ internal sealed partial class Timeline
                         float size = row - 6;
                         if (token is not ("" or Motion.Solid))
                         {
-                            using var image = SKImage.FromBitmap(S.Pictures[token].Bitmap);
+                            using var image = SKImage.FromBitmap(S.Bitmap(token));
                             float k = size / Math.Max(image.Width, image.Height);
                             canvas.DrawImage(image, SKRect.Create(left + 9, y - image.Height * k / 2, image.Width * k, image.Height * k),
                                 new SKSamplingOptions(SKFilterMode.Linear));

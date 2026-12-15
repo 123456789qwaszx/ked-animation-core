@@ -71,11 +71,9 @@ internal sealed partial class Session
     {
         var asset = d.Compile(preview: true);
         var layout = meta.Validate(d, asset);
+        MotionFile.ValidatePictures(d, Pictures, meta);
         if (meta.Arrangement is { } pair)
         {
-            foreach (var shot in pair.Shots)
-                if (shot.Picture is { } id && id != Motion.Solid && !Pictures.Ids.Contains(id))
-                    throw new InvalidDataException("배치 그림이 없습니다. " + shot.Name);
             var view = ArrangementCompiler.Build(d, meta, pair);
             if (arrange) (asset, layout) = (view.Asset, view.Layout);
         }

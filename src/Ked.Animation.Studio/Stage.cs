@@ -76,7 +76,7 @@ internal sealed partial class Stage(MainWindow host) : Surface(host)
             if (w > 0 && h > 0 && alpha > 0 && wipe > 0 && S.Player.Frame.Pose.TryGet(new(id, "sprite"), out var sprite)
                 && sprite.Token.Length != 0 && m.TryInvert(out var inv))
             {
-                var bitmap = sprite.Token == Motion.Solid ? null : S.Pictures[sprite.Token].Bitmap;
+                var bitmap = sprite.Token == Motion.Solid ? null : S.Bitmap(sprite.Token);
                 if (!S.Locked.Contains(id)) hits.Add(new(id, inv, rect, clip, bitmap, wipe));
                 c.Save();
                 c.ClipRect(clip);

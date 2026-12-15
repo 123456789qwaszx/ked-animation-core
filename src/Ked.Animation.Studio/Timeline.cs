@@ -187,6 +187,9 @@ internal sealed partial class Timeline(MainWindow host) : Surface(host)
                 S.Seek(S.Snap(Seconds(end.X)));
             }
         }
+        // A drag keeps the group. A plain click on one of its keys isolates that key.
+        if (!extend && drag is { Side: null } clicked && ((Vector)(end - start)).Length < 3)
+            S.SelectKeys(clicked.Ids);
         Cancel();
         if (change != null) Host.Change(() => S.Edit(change));
         else Host.Refresh();

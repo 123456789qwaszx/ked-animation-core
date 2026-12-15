@@ -17,7 +17,7 @@ internal sealed partial class MainWindow
             Btn("컷인 예제", () => _ = OpenCounter()), switchView);
         var top = Line("170,Auto,*,Auto", brand, files, Box(file, SurfaceColor, 8),
             Across(undo, redo, Btn("Unity 내보내기", () => _ = Export(), "Ctrl + E", "#3B536E", "#EEF6FF")));
-        var add = Across(Btn("+ PNG", () => _ = Import(false), "그림을 새 노드로 가져오기", Active, Accent),
+        var add = Across(Btn("+ PNG", () => _ = Import(PictureEdit.Add), "그림을 새 노드로 가져오기", Active, Accent),
             Btn("단색", () => Change(() => Session.Add(Motion.Node("단색", Motion.Solid)))),
             Btn("그룹", () => Change(() => Session.Add(Motion.Node("그룹")))));
         var scene = Rows("39,36,36,*,38", Line("*,Auto", Across(Label("장면", Ink, 14, true), count), Btn("전환 추가", AddWipe)), add, TreeTabs(),

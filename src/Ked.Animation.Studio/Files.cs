@@ -96,7 +96,7 @@ internal sealed partial class MainWindow
         catch (Exception ex) { Notify(ex.Message, true); }
     }
 
-    private async Task PickSprite()
+    private async Task PickSprite(PictureEdit edit = PictureEdit.Shot)
     {
         Session.Player.Pause();
         Sample();
@@ -105,14 +105,14 @@ internal sealed partial class MainWindow
         {
             var window = new Window
             {
-                Title = "그림 선택",
+                Title = edit == PictureEdit.Key ? "현재 원본 시각에 이미지 키 기록" : "그림 선택",
                 Width = 540,
                 Height = 400,
                 FontFamily = FontFamily,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner
             };
             var grid = new WrapPanel();
-            foreach (var id in Session.Pictures.Ids.Prepend(Motion.Solid))
+            foreach (var id in Session.ImageIds.Prepend(Motion.Solid))
             {
                 var button = Btn("", () => window.Close(id), id == Motion.Solid ? "단색" : id);
                 button.Width = 112;
@@ -122,7 +122,7 @@ internal sealed partial class MainWindow
                 if (id == Motion.Solid) button.Content = "단색";
                 else
                 {
-                    var picture = Session.Pictures[id];
+                    var picture = Session.Pictures[Session.SourceOf(id).Hash];
                     using var stream = new MemoryStream(picture.Png);
                     var thumb = picture.Bitmap.Width >= picture.Bitmap.Height
                         ? Avalonia.Media.Imaging.Bitmap.DecodeToWidth(stream, 128)
@@ -136,34 +136,29 @@ internal sealed partial class MainWindow
             }
             window.Content = Box(Rows("34,*", Label("그림을 고르면 현재 이미지가 바뀝니다."), new ScrollViewer { Content = grid }), SurfaceColor, 16, 8);
             var selected = await window.ShowDialog<string?>(this);
-            if (selected != null) Change(() => SetPicture(selected));
+            if (selected != null) Change(() => Session.ApplyPicture(selected, edit));
         }
         catch (Exception ex) { Notify(ex.Message, true); }
         finally { foreach (var thumb in thumbnails) thumb.Dispose(); }
     }
 
-    private void SetPicture(string id)
+    private async Task<string?> PickPng()
     {
-        if (Session.Arranging) Session.UpdateShot(Session.CurrentShot with { Picture = id });
-        else Session.Set("sprite", id);
+        var path = await Pick(PictureFile);
+        if (path != null && new FileInfo(path).Length > PictureBank.Limit)
+            throw new IOException("PNG는 64 MB까지 가져올 수 있습니다.");
+        return path;
     }
 
-    private async Task Import(bool replace)
+    private async Task Import(PictureEdit edit)
     {
         try
         {
-            if (replace && !Session.Arranging) Session.RequireWritable();
-            var path = await Pick(PictureFile);
+            if (edit is PictureEdit.Default or PictureEdit.Key) Session.RequireWritable();
+            var path = await PickPng();
             if (path == null) return;
-            if (new FileInfo(path).Length > PictureBank.Limit) throw new IOException("PNG는 64 MB까지 가져올 수 있습니다.");
-            var id = Session.Pictures.Add(File.ReadAllBytes(path));
-            var bitmap = Session.Pictures[id].Bitmap;
-            if (replace) SetPicture(id);
-            else
-            {
-                float scale = Math.Min(1, Math.Min(1400f / bitmap.Width, 800f / bitmap.Height));
-                Session.Add(Motion.Node(Path.GetFileNameWithoutExtension(path), id, bitmap.Width * scale, bitmap.Height * scale));
-            }
+            var hash = Session.Pictures.Add(File.ReadAllBytes(path));
+            Session.ImportPicture(hash, path, edit);
             Refresh();
             Notify("그림을 가져왔습니다.   " + Path.GetFileName(path));
         }

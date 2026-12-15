@@ -17,6 +17,30 @@ internal sealed class Picture(byte[] png, SKBitmap bitmap) : IDisposable
 internal sealed class PictureBank : IDisposable
 {
     private readonly Dictionary<string, Picture> pictures = [];
+    private readonly Dictionary<string, (Artwork Art, SKBitmap Bitmap)> padded = [];
+    public SKBitmap Display(string id, StudioData? data)
+    {
+        if (data == null || !data.Art.TryGetValue(id, out var art)) return this[id].Bitmap;
+        var png = this[art.Hash].Bitmap;
+        if (!art.NeedsPadding(png)) return png;
+        if (padded.TryGetValue(id, out var old))
+        {
+            if (old.Art == art) return old.Bitmap;
+            old.Bitmap.Dispose();
+        }
+        var image = art.Compose(png);
+        padded[id] = (art, image);
+        return image;
+    }
+
+    public byte[] RenderPng(string id, StudioData? data)
+    {
+        if (data == null || !data.Art.TryGetValue(id, out var art)) return this[id].Png;
+        if (!art.NeedsPadding(this[art.Hash].Bitmap)) return this[art.Hash].Png;
+        using var image = Display(id, data).Encode(SKEncodedImageFormat.Png, 100);
+        return image.ToArray();
+    }
+
     public IEnumerable<string> Ids => pictures.Keys;
     public Picture this[string id] => pictures[id];
     public const int Limit = 64 * 1024 * 1024;
@@ -51,6 +75,8 @@ internal sealed class PictureBank : IDisposable
     {
         foreach (var picture in pictures.Values) picture.Dispose();
         pictures.Clear();
+        foreach (var entry in padded.Values) entry.Bitmap.Dispose();
+        padded.Clear();
     }
 }
 
@@ -58,9 +84,19 @@ internal static class MotionFile
 {
     private sealed record ImageEntry(string id, byte[] png);
     private sealed record Project(string format, JsonElement project, ImageEntry[] images, StudioData? studio = null);
-    private static IEnumerable<string> Used(AnimationDocument d, StudioData? data) =>
+    internal static IEnumerable<string> Tokens(AnimationDocument d, StudioData? data) =>
         PictureBank.Used(d).Concat((data?.Arrangement?.Shots ?? []).Select(s => s.Picture)
             .OfType<string>().Where(id => id != Motion.Solid)).Distinct();
+
+    private static IEnumerable<string> Used(AnimationDocument d, StudioData? data) =>
+        Tokens(d, data).Select(id => data?.Art.GetValueOrDefault(id)?.Hash ?? id)
+            .Concat(data?.Art.Values.Select(a => a.Hash) ?? []).Distinct();
+
+    public static void ValidatePictures(AnimationDocument d, PictureBank bank, StudioData? data)
+    {
+        if (Used(d, data).Except(bank.Ids).Any()) throw new InvalidDataException("누락된 원화입니다.");
+        if (data != null) foreach (var art in data.Art.Values) art.Validate(bank);
+    }
 
     private static ImageEntry[] Entries(AnimationDocument d, PictureBank bank, StudioData? data) =>
         Used(d, data).Select(id => new ImageEntry(id, bank[id].Png)).ToArray();
@@ -70,7 +106,8 @@ internal static class MotionFile
         Motion.Validate(d);
         using var json = JsonDocument.Parse(d.Save());
         data?.Validate(d, d.Compile());
-        string format = data == null ? "ked-motion-project/1" :
+        ValidatePictures(d, bank, data);
+        string format = data == null ? "ked-motion-project/1" : data.Art.Count > 0 ? "ked-motion-project/4" :
             data.Arrangement == null ? "ked-motion-project/2" : "ked-motion-project/3";
         return JsonSerializer.SerializeToUtf8Bytes(new Project(format, json.RootElement, Entries(d, bank, data), data));
     }
@@ -78,23 +115,24 @@ internal static class MotionFile
     public static (AnimationDocument Document, PictureBank Pictures, StudioData Data) Read(byte[] bytes)
     {
         var file = JsonSerializer.Deserialize<Project>(bytes);
-        if (file?.images == null || file.format is not ("ked-motion-project/1" or "ked-motion-project/2" or "ked-motion-project/3") ||
+        if (file?.images == null || file.format is not ("ked-motion-project/1" or "ked-motion-project/2" or "ked-motion-project/3" or "ked-motion-project/4") ||
             (file.format == "ked-motion-project/1") != (file.studio == null) ||
-            (file.format == "ked-motion-project/3") != (file.studio?.Arrangement != null))
+            (file.format == "ked-motion-project/4") != (file.studio?.Art?.Count > 0) ||
+            file.format != "ked-motion-project/4" && (file.format == "ked-motion-project/3") != (file.studio?.Arrangement != null))
             throw new InvalidDataException("편집용 .kedmotion 파일을 선택하세요.");
         var d = AnimationDocument.Load(file.project.GetRawText());
         Motion.Validate(d);
         var bank = new PictureBank();
         try
         {
-            file.studio?.Arrangement?.Validate(d);
+            file.studio?.Validate(d, d.Compile());
             var required = Used(d, file.studio).ToHashSet();
             foreach (var entry in file.images)
                 if (!required.Remove(entry.id) || entry.id != bank.Add(entry.png))
                     throw new InvalidDataException("이미지 식별자가 일치하지 않습니다.");
             if (required.Count != 0) throw new InvalidDataException("누락된 이미지가 있습니다.");
             var data = file.studio ?? StudioData.Import(d);
-            data.Validate(d, d.Compile());
+            ValidatePictures(d, bank, data);
             return (d, bank, data);
         }
         catch { bank.Dispose(); throw; }
@@ -108,7 +146,8 @@ internal static class MotionFile
         data?.Validate(d, asset);
         var placed = data?.Arrangement is { } arrangement ? ArrangementCompiler.Build(d, data, arrangement) : null;
         var animation = AnimationJson.Serialize(placed?.Asset ?? asset);
-        var images = Entries(d, bank, data);
+        ValidatePictures(d, bank, data);
+        var images = Tokens(d, data).Select(id => new ImageEntry(id, bank.RenderPng(id, data))).ToArray();
         if (data != null && (placed != null || d.Nodes.Any(n => data.Links[n.Id] != new Links(n.ParentId ?? "", n.ParentId ?? ""))))
             return JsonSerializer.SerializeToUtf8Bytes(new { format = "ked-motion/2", animation, images, layout = placed?.Links ?? data.RenderLinks(d) },
                 new JsonSerializerOptions { IncludeFields = true });
