@@ -34,7 +34,7 @@ namespace Ked.Animation.Core
 
         // Use the same half-open interval for single-clip playback and placed timeline clips.
         public static void Collect(AnimationClip clip, PlaybackMode mode, double from, double to,
-            List<MarkerHit> output, AnimationLayer? layer = null, int layerIndex = -1)
+            List<MarkerHit> output, ClipInstance? layer = null, int layerIndex = -1, int instanceIndex = -1)
         {
             if (clip.Markers.Count == 0) return;
             bool backwards = to < from;
@@ -49,7 +49,9 @@ namespace Ked.Animation.Core
                 if (Check.Compare(min, max) > 0) return;
             }
 
-            double d = clip.Duration;
+            double origin = layer?.SourceIn ?? 0;
+            double limit = layer?.SourceOut ?? clip.Duration;
+            double d = limit - origin;
             double lower = mode == PlaybackMode.Once ? 0 : Math.Floor((min - start) * rate / d) - 1;
             double upper = mode == PlaybackMode.Once ? 0 : Math.Floor((max - start) * rate / d) + 1;
             if (layer != null) lower = Math.Max(0, lower);
@@ -67,7 +69,9 @@ namespace Ked.Animation.Core
                 for (int n = 0; n < clip.Markers.Count; n++)
                 {
                     var marker = clip.Markers[reverse ? clip.Markers.Count - 1 - n : n];
-                    double offset = reflected ? d - marker.Time : marker.Time;
+                    if (Check.Compare(marker.Time, origin) < 0 || Check.Compare(marker.Time, limit) > 0) continue;
+                    double relative = Check.SnapEnd(marker.Time - origin, d);
+                    double offset = reflected ? d - relative : relative;
                     // A ping-pong endpoint belongs to the arriving leg. Placed clips have no leg before zero.
                     if (mode == PlaybackMode.PingPong && offset == (backwards ? d : 0)
                         && (layer == null || leg != 0 || backwards)) continue;
@@ -76,7 +80,7 @@ namespace Ked.Animation.Core
                     double hit = start + distance / rate;
                     int a = Check.Compare(hit, from), b = Check.Compare(hit, to);
                     if (backwards ? a < 0 && b >= 0 : a > 0 && b <= 0)
-                        output.Add(new MarkerHit(marker, hit, reverse, layerIndex, output.Count));
+                        output.Add(new MarkerHit(marker, hit, reverse, layerIndex, instanceIndex, output.Count));
                 }
                 if (leg == last) break;
             }

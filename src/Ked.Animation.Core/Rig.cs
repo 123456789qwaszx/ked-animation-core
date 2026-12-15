@@ -7,6 +7,7 @@ namespace Ked.Animation.Core
     public sealed class Rig
     {
         private readonly Pose rest;
+        private readonly Dictionary<ChannelId, RigRule> drivers = new Dictionary<ChannelId, RigRule>();
         private readonly Dictionary<string, int> indices = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly RigNode[] nodes;
         private readonly int[] parents;
@@ -63,9 +64,16 @@ namespace Ked.Animation.Core
             }
 
             this.rules = RigRule.Compile(rules ?? Array.Empty<RigRule>(), this.rest);
+            foreach (var rule in this.rules)
+                if (rule.Kind != RuleKind.Limit) drivers.Add(rule.Target, rule);
             Rules = Array.AsReadOnly(this.rules);
             Nodes = Array.AsReadOnly(this.nodes);
         }
+
+        /// <summary>Return the rule owning a computed channel. A limit alone still permits keying.</summary>
+        public RigRule? DriverOf(ChannelId id) => drivers.TryGetValue(id, out var rule) ? rule : null;
+
+        public bool CanKey(ChannelId id) => rest.TryGet(id, out _) && !drivers.ContainsKey(id);
 
         public Pose RestPose() => rest.Snapshot();
         public RigFrame CreateFrame() => new RigFrame(this);
@@ -78,13 +86,31 @@ namespace Ked.Animation.Core
                 Require(track.Id, track.Kind);
         }
 
+        public void Validate(ClipInstance instance, bool requireKeyable = false)
+        {
+            if (instance == null) throw new ArgumentNullException(nameof(instance));
+            foreach (var bound in instance.Tracks)
+            {
+                Require(bound.Target, bound.Source.Kind);
+                if (requireKeyable && drivers.TryGetValue(bound.Target, out var driver))
+                    throw new ArgumentException($"{instance.Clip.Name} targets {bound.Target} driven by {driver.Kind} {driver.Source}");
+            }
+        }
+
         private void Require(ChannelId id, ValueKind kind)
         {
             if (!rest.TryGet(id, out var initial) || initial.Kind != kind)
                 throw new ArgumentException("Unknown or incompatible attribute " + id);
         }
 
-        public void Evaluate(IReadOnlyList<AnimationLayer> layers, double time, RigFrame output, Pose? controls = null)
+        public void Evaluate(AnimationTimeline timeline, double time, RigFrame output, Pose? controls = null)
+        {
+            RequireFrame(output, controls);
+            AnimationMixer.Evaluate(rest, timeline, time, output.Pose);
+            Solve(time, output, controls);
+        }
+
+        public void Evaluate(IReadOnlyList<ClipInstance> layers, double time, RigFrame output, Pose? controls = null)
         {
             RequireFrame(output, controls);
             AnimationMixer.Evaluate(rest, layers, time, output.Pose);

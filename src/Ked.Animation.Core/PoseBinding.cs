@@ -22,6 +22,35 @@ namespace Ked.Animation.Core
 
         public Pose CaptureBaseline() => baseline.Snapshot();
 
+        /// <summary>Write just this clip's owned channels. Restore on release when transferring ownership.</summary>
+        public void ApplyChannels(Playback playback)
+        {
+            if (playback == null) throw new ArgumentNullException(nameof(playback));
+            AnimationMixer.Evaluate(baseline, playback.Clip, playback.LocalTime, scratch);
+            var tracks = playback.Clip.Tracks;
+            for (int i = 0; i < tracks.Count; i++)
+            {
+                var id = tracks[i].Id;
+                writers[id](scratch[id]);
+            }
+        }
+
+        public void RestoreChannels(AnimationClip clip)
+        {
+            if (clip == null) throw new ArgumentNullException(nameof(clip));
+            for (int i = 0; i < clip.Tracks.Count; i++)
+            {
+                var track = clip.Tracks[i];
+                if (!baseline.TryGet(track.Id, out var initial) || initial.Kind != track.Kind)
+                    throw new ArgumentException("Missing or incompatible binding for " + track.Id);
+            }
+            for (int i = 0; i < clip.Tracks.Count; i++)
+            {
+                var id = clip.Tracks[i].Id;
+                writers[id](baseline[id]);
+            }
+        }
+
         public void Apply(Playback playback)
         {
             if (playback == null) throw new ArgumentNullException(nameof(playback));
@@ -29,7 +58,13 @@ namespace Ked.Animation.Core
             Apply(scratch);
         }
 
-        public void Apply(IReadOnlyList<AnimationLayer> layers, double time)
+        public void Apply(AnimationTimeline timeline, double time)
+        {
+            AnimationMixer.Evaluate(baseline, timeline, time, scratch);
+            Apply(scratch);
+        }
+
+        public void Apply(IReadOnlyList<ClipInstance> layers, double time)
         {
             AnimationMixer.Evaluate(baseline, layers, time, scratch);
             Apply(scratch);

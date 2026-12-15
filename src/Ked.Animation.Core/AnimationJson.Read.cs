@@ -21,7 +21,7 @@ namespace Ked.Animation.Core
                 using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
                 var serializer = new DataContractJsonSerializer(typeof(AssetData));
                 var data = Required(serializer.ReadObject(stream) as AssetData);
-                if (data.Format != Format) throw new FormatException("Unsupported animation format " + data.Format);
+                if (data.Format != Format && data.Format != TimelineFormat) throw new FormatException("Unsupported animation format " + data.Format);
 
                 var rest = new Pose();
                 foreach (var attribute in Items(Required(data.Rest)))
@@ -34,6 +34,15 @@ namespace Ked.Animation.Core
                 var rig = new Rig(nodes, rest, Items(data.Rules).Select(ReadRule));
                 var clips = Items(Required(data.Clips)).Select(ReadClip).ToArray();
                 var index = clips.ToDictionary(c => c.Name, StringComparer.Ordinal);
+                if (data.Format == TimelineFormat)
+                {
+                    if (data.Layers != null) throw new FormatException("Version 2 requires timeline only.");
+                    var lanes = Items(Required(data.Timeline)).Select(lane => new TimelineLayer(lane.Name,
+                        Items(Required(lane.Instances)).Select(item => ReadInstance(item, index)), lane.Weight ?? 1,
+                        lane.Mute, lane.Solo, lane.Crossfade));
+                    return AnimationAsset.FromTimeline(rig, clips, new AnimationTimeline(lanes));
+                }
+                if (data.Timeline != null) throw new FormatException("Version 1 does not support timeline.");
                 return new AnimationAsset(rig, clips, Items(data.Layers).Select(l => ReadLayer(l, index)));
             }
             catch (Exception e) when (e is ArgumentException || e is SerializationException ||
@@ -110,8 +119,22 @@ namespace Ked.Animation.Core
             new AnimationClip(data.Name, data.Duration, Items(Required(data.Tracks)).Select(ReadTrack),
                 Items(data.Markers).Select(m => new Marker(m.Time, m.Name, m.Payload ?? "")));
 
+        private static ClipInstance ReadInstance(LayerData data, Dictionary<string, AnimationClip> clips)
+        {
+            if (!clips.TryGetValue(data.Clip, out var clip)) throw new FormatException("Unknown clip " + data.Clip);
+            MixMode? mode = data.Mode == null ? (MixMode?)null : Mode(data.Mode, MixMode.Override);
+            return new ClipInstance(clip, data.Start ?? 0, data.Length, data.Speed ?? 1,
+                Mode(data.Playback, PlaybackMode.Once), data.Weight ?? 1, data.FadeIn ?? 0, data.FadeOut ?? 0,
+                data.HoldEnd ?? false, mode, data.WeightCurve == null ? null : ReadCurve(data.WeightCurve),
+                data.Mask == null ? null : Items(data.Mask).Select(ReadId),
+                Items(data.Targets).ToDictionary(t => t.Source, t => t.Target, StringComparer.Ordinal),
+                data.SourceIn ?? 0, data.SourceOut);
+        }
+
         private static AnimationLayer ReadLayer(LayerData data, Dictionary<string, AnimationClip> clips)
         {
+            if (data.Targets != null || data.SourceIn != null || data.SourceOut != null)
+                throw new FormatException("Trimming or retargeting requires version 2.");
             if (!clips.TryGetValue(data.Clip, out var clip)) throw new FormatException("Unknown clip " + data.Clip);
             MixMode? mode = data.Mode == null ? (MixMode?)null : Mode(data.Mode, MixMode.Override);
             return new AnimationLayer(clip, data.Start ?? 0, data.Length, data.Speed ?? 1,

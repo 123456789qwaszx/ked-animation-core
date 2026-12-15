@@ -10,6 +10,7 @@ namespace Ked.Animation.Core
     public static partial class AnimationJson
     {
         public const string Format = "ked-animation/1";
+        public const string TimelineFormat = "ked-animation/2";
 
         public static string Serialize(AnimationAsset asset)
         {
@@ -20,13 +21,18 @@ namespace Ked.Animation.Core
 
             var data = new AssetData
             {
-                Format = Format,
+                Format = asset.IsLegacy ? Format : TimelineFormat,
                 Nodes = asset.Rig.Nodes.Select(x => new NodeData { Name = x.Name, Parent = x.Parent }).ToArray(),
                 Rest = attributes.OrderBy(x => x.Id.Node, StringComparer.Ordinal)
                     .ThenBy(x => x.Id.Property, StringComparer.Ordinal).ToArray(),
                 Rules = asset.Rig.Rules.Select(WriteRule).ToArray(),
                 Clips = asset.Clips.Select(WriteClip).ToArray(),
-                Layers = asset.Layers.Select(WriteLayer).ToArray()
+                Layers = asset.IsLegacy ? asset.Layers.Select(WriteLayer).ToArray() : null,
+                Timeline = asset.IsLegacy ? null : asset.Timeline.Layers.Select(l => new LaneData
+                {
+                    Name = l.Name, Weight = l.Weight, Mute = l.Mute, Solo = l.Solo, Crossfade = l.Crossfade,
+                    Instances = l.Instances.Select(WriteLayer).ToArray()
+                }).ToArray()
             };
             using var stream = new MemoryStream();
             using (var writer = JsonReaderWriterFactory.CreateJsonWriter(stream, Encoding.UTF8, false, true, "  "))
@@ -103,11 +109,15 @@ namespace Ked.Animation.Core
             { Time = m.Time, Name = m.Name, Payload = m.Payload }).ToArray()
         };
 
-        private static LayerData WriteLayer(AnimationLayer layer) => new LayerData
+        private static LayerData WriteLayer(ClipInstance layer) => new LayerData
         {
             Clip = layer.Clip.Name,
             Start = layer.Start,
-            Length = layer.Length,
+            Length = layer.FollowsDuration ? (double?)null : layer.Length,
+            SourceIn = layer.SourceIn == 0 ? (double?)null : layer.SourceIn,
+            SourceOut = layer.FollowsSourceEnd ? (double?)null : layer.SourceOut,
+            Targets = layer.Targets.Count == 0 ? null : layer.Targets.OrderBy(p => p.Key, StringComparer.Ordinal)
+                .Select(p => new TargetData { Source = p.Key, Target = p.Value }).ToArray(),
             Speed = layer.Speed,
             Playback = layer.PlaybackMode.ToString(),
             Weight = layer.Weight,

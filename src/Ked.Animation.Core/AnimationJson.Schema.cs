@@ -20,6 +20,8 @@ namespace Ked.Animation.Core
             public ClipData[] Clips { get; set; } = null!;
             [DataMember(Name = "layers", EmitDefaultValue = false)]
             public LayerData[]? Layers { get; set; }
+            [DataMember(Name = "timeline", EmitDefaultValue = false)]
+            public LaneData[]? Timeline { get; set; }
         }
 
         [DataContract]
@@ -162,6 +164,32 @@ namespace Ked.Animation.Core
         }
 
         [DataContract]
+        private sealed class LaneData
+        {
+            [DataMember(Name = "name", IsRequired = true)]
+            public string Name { get; set; } = null!;
+            [DataMember(Name = "instances", IsRequired = true)]
+            public LayerData[] Instances { get; set; } = null!;
+            [DataMember(Name = "weight", EmitDefaultValue = false)]
+            public double? Weight { get; set; }
+            [DataMember(Name = "mute")]
+            public bool Mute { get; set; }
+            [DataMember(Name = "solo")]
+            public bool Solo { get; set; }
+            [DataMember(Name = "crossfade")]
+            public bool Crossfade { get; set; }
+        }
+
+        [DataContract]
+        private sealed class TargetData
+        {
+            [DataMember(Name = "source", IsRequired = true)]
+            public string Source { get; set; } = null!;
+            [DataMember(Name = "target", IsRequired = true)]
+            public string Target { get; set; } = null!;
+        }
+
+        [DataContract]
         private sealed class LayerData
         {
             [DataMember(Name = "clip", IsRequired = true)]
@@ -188,6 +216,12 @@ namespace Ked.Animation.Core
             public CurveData? WeightCurve { get; set; }
             [DataMember(Name = "mask", EmitDefaultValue = false)]
             public IdData[]? Mask { get; set; }
+            [DataMember(Name = "sourceIn", EmitDefaultValue = false)]
+            public double? SourceIn { get; set; }
+            [DataMember(Name = "sourceOut", EmitDefaultValue = false)]
+            public double? SourceOut { get; set; }
+            [DataMember(Name = "targets", EmitDefaultValue = false)]
+            public TargetData[]? Targets { get; set; }
         }
     }
 }

@@ -11,13 +11,15 @@ namespace Ked.Animation.Core
         public double Time { get; }
         public bool Reverse { get; }
         public int LayerIndex { get; }
+        public int InstanceIndex { get; }
         internal int Sequence { get; }
-        internal MarkerHit(Marker marker, double time, bool reverse, int layerIndex, int sequence)
+        internal MarkerHit(Marker marker, double time, bool reverse, int layerIndex, int instanceIndex, int sequence)
         {
             Marker = marker;
             Time = time;
             Reverse = reverse;
             LayerIndex = layerIndex;
+            InstanceIndex = instanceIndex;
             Sequence = sequence;
         }
     }
