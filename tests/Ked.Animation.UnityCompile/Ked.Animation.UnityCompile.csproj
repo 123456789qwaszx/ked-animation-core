@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Ked.Animation.Core/Ked.Animation.Core.csproj" />
+    <Compile Include="../../Packages/com.ked.animation.unity/Runtime/**/*.cs" />
+    <Compile Include="../../Assets/KedAnimation/Demo/**/*.cs" />
+    <Compile Include="../../Assets/KedAnimation/Tests/**/*.cs" />
+    <Reference Include="$(UnityManaged)/UnityEngine*.dll" Private="false" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+  </ItemGroup>
+  <Target Name="CheckUnityReferences" BeforeTargets="CoreCompile">
+    <Error Condition="!Exists('$(UnityManaged)/UnityEngine.UI.dll')" Text="Set UnityManaged to the matching player reference directory." />
+  </Target>
+</Project>

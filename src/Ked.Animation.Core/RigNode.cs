@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Numerics;
 
@@ -60,7 +61,10 @@ namespace Ked.Animation.Core
             var local = Matrix4x4.CreateTranslation(-pivot) * Matrix4x4.CreateScale(scale) * rotation
                       * Matrix4x4.CreateTranslation(pivot + position);
             float opacity = Math.Clamp(Read("opacity", 1), 0, 1);
-            return new NodeTransform(local, local * parent.World, opacity, opacity * parent.WorldOpacity);
+            // Do not decompose local: zero scale and mirrored axes must retain their authored rotation.
+            var orientation = q.Kind == ValueKind.Rotation ? q.Rotation : Quaternion.CreateFromRotationMatrix(rotation);
+            return new NodeTransform(local, local * parent.World, opacity, opacity * parent.WorldOpacity,
+                orientation, scale);
         }
     }
 
@@ -68,13 +72,18 @@ namespace Ked.Animation.Core
     {
         public Matrix4x4 Local { get; }
         public Matrix4x4 World { get; }
+        public Quaternion LocalRotation { get; }
+        public Vector3 LocalScale { get; }
         public float Opacity { get; }
         public float WorldOpacity { get; }
-        internal static readonly NodeTransform Identity = new NodeTransform(Matrix4x4.Identity, Matrix4x4.Identity, 1, 1);
+        internal static readonly NodeTransform Identity = new NodeTransform(Matrix4x4.Identity, Matrix4x4.Identity, 1, 1, Quaternion.Identity, Vector3.One);
 
-        internal NodeTransform(Matrix4x4 local, Matrix4x4 world, float opacity, float worldOpacity)
+        internal NodeTransform(Matrix4x4 local, Matrix4x4 world, float opacity, float worldOpacity,
+            Quaternion localRotation, Vector3 localScale)
         {
             Local = local;
+            LocalRotation = localRotation;
+            LocalScale = localScale;
             World = world;
             Opacity = opacity;
             WorldOpacity = worldOpacity;

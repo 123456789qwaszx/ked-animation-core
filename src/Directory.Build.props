@@ -1,0 +1,8 @@
+<Project>
+  <!-- The core folder doubles as a local Unity package. Keep generated sources and DLLs outside it. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Ked.Animation.Core'">
+    <BaseOutputPath>$(MSBuildThisFileDirectory)../artifacts/dotnet/core/bin/</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)../artifacts/dotnet/core/obj/</BaseIntermediateOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>
