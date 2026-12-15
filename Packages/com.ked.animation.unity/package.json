@@ -1,11 +1,11 @@
 {
   "name": "com.ked.animation.unity",
   "displayName": "KED Animation Unity",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "unity": "6000.3",
   "description": "UGUI playback, binding and rendering for KED animation assets.",
   "dependencies": {
-    "com.ked.animation.core": "0.2.0",
+    "com.ked.animation.core": "0.3.0",
     "com.unity.ugui": "2.0.0"
   }
 }

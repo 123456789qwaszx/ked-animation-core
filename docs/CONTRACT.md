@@ -1,4 +1,4 @@
-# 코어 사용 계약 · 0.2.0
+# 코어 사용 계약 · 0.3.0
 
 [저작 원본과 타임라인 계약](AUTHORING.md)도 함께 참조한다. 기존 AnimationLayer API는 v1용 단일 배치다. 새 코드는 ClipInstance, TimelineLayer, AnimationTimeline을 사용한다.
 

@@ -24,16 +24,16 @@ public class UnityExampleTests
         player.Advance(5, hits);
         Near(player.Time, 2.85);
         Assert.That(hits.Single().Marker.Name, Is.EqualTo("covered"));
-        Assert.That(player.Frame.Pose[new("sky","sprite")].Token, Is.EqualTo("dawn"));
-        Near(player.Frame.Pose[new("wipe","shader.wipe")].Number, 1);
+        Assert.That(player.Frame.Pose[new("sky", "sprite")].Token, Is.EqualTo("dawn"));
+        Near(player.Frame.Pose[new("wipe", "shader.wipe")].Number, 1);
         player.Play();
         player.Advance(1, hits);
         Assert.That(hits.Last().Marker.Name, Is.EqualTo("release"));
-        Near(player.Frame.Pose[new("wipe","shader.wipe")].Number, 0);
+        Near(player.Frame.Pose[new("wipe", "shader.wipe")].Number, 0);
         player.Seek(2.84);
-        Assert.That(player.Frame.Pose[new("sky","sprite")].Token, Is.EqualTo("night"));
+        Assert.That(player.Frame.Pose[new("sky", "sprite")].Token, Is.EqualTo("night"));
         player.Seek(.5);
-        Assert.That(player.Frame.Pose[new("mood","sprite")].Token, Is.EqualTo("wink"));
+        Assert.That(player.Frame.Pose[new("mood", "sprite")].Token, Is.EqualTo("wink"));
         Assert.That(hits.Count, Is.EqualTo(2));
     }
 
@@ -46,10 +46,10 @@ public class UnityExampleTests
         var seek = new TimelinePlayer(asset);
         var world = new Dictionary<string, Matrix4x4>();
         live.Play();
-        for (int i = 0; i <= 6*fps; i++)
+        for (int i = 0; i <= 6 * fps; i++)
         {
-            if (i != 0) live.Advance(1d/fps);
-            seek.Seek((double)i/fps);
+            if (i != 0) live.Advance(1d / fps);
+            seek.Seek((double)i / fps);
             foreach (var node in asset.Rig.Nodes)
             {
                 var n = live.Frame[node.Name];

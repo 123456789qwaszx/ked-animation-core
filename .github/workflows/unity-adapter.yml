@@ -29,3 +29,10 @@ jobs:
           test -f unity-refs/UnityEngine.UI.dll
       - name: Compile against player APIs (no Unity Editor execution)
         run: dotnet build tests/Ked.Animation.UnityCompile -c Release -p:UnityManaged="$RUNNER_TEMP/unity-refs"
+      - name: Validate scene references and stage both Unity packages
+        run: python3 scripts/stage_unity.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ked.Animation.Unity.0.3.0
+          path: artifacts/unity/
+          if-no-files-found: error

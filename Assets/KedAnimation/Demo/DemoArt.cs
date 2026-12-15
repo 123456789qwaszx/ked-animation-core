@@ -35,11 +35,13 @@ namespace Ked.Animation.Demo
             };
         }
 
-        private void Add(string id, int w, int h, Func<float,float,Color32> pixel)
+        private void Add(string id, int w, int h, Func<float, float, Color32> pixel)
         {
             var texture = new Texture2D(w, h, TextureFormat.RGBA32, false)
             {
-                name = id, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+                name = id,
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
             };
             owned.Add(texture);
             var pixels = new Color32[w * h];
@@ -102,8 +104,8 @@ namespace Ked.Animation.Demo
         private static Color32 Star(float u, float v)
         {
             float x = u * 2 - 1, y = v * 2 - 1;
-            float radius = Mathf.Sqrt(x*x + y*y);
-            float angle = Mathf.Atan2(y,x);
+            float radius = Mathf.Sqrt(x * x + y * y);
+            float angle = Mathf.Atan2(y, x);
             float edge = .43f + .54f * Mathf.Pow(.5f + .5f * Mathf.Cos(angle * 8), 3);
             if (radius > edge) return default;
             if (radius > edge - .055f) return Rgb(0x282451);
@@ -114,17 +116,17 @@ namespace Ked.Animation.Demo
         private static Color32 Face(float u, float v, int mode)
         {
             float x = u * 2 - 1, y = v * 2 - 1;
-            float r = x*x + y*y;
+            float r = x * x + y * y;
             if (r > .99f) return default;
             if (r > .90f) return Rgb(0x2e284e);
             float eye = Mathf.Abs(x) - .35f;
             bool closed = mode == 2 || (mode == 1 && x > 0);
             if (closed ? Mathf.Abs(eye) < .17f && Mathf.Abs(y - .22f + 4 * eye * eye) < .047f
                        : Square(eye / .083f) + Square((y - .17f) / .16f) < 1) return Rgb(0x2e284e);
-            if (Square((Mathf.Abs(x)-.56f)/.17f)+Square((y+.11f)/.085f)<1) return Rgb(0xff8467);
-            if (mode == 2 && y < -.15f && Square(x / .39f) + Square((y+.15f)/.45f) < 1)
+            if (Square((Mathf.Abs(x) - .56f) / .17f) + Square((y + .11f) / .085f) < 1) return Rgb(0xff8467);
+            if (mode == 2 && y < -.15f && Square(x / .39f) + Square((y + .15f) / .45f) < 1)
                 return y < -.42f ? Rgb(0xff7661) : Rgb(0x2e284e);
-            if (Mathf.Abs(x)<.34f && Mathf.Abs(y+.39f-1.25f*x*x)<.052f) return Rgb(0x2e284e);
+            if (Mathf.Abs(x) < .34f && Mathf.Abs(y + .39f - 1.25f * x * x) < .052f) return Rgb(0x2e284e);
             return Rgb(0xffce55);
         }
 

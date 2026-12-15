@@ -142,7 +142,7 @@ namespace Ked.Animation.Unity.Tests
                 new RigNode("right","parent") }, rest);
             var clip = new AnimationClip("depth", 1, new[]{ new Track(new ChannelId("left","drawOrder"),
                 new FloatCurve(new[] { new CurveKey(0,0), new CurveKey(1,2) })) });
-            player.Load(new AnimationAsset(rig,new[]{clip},new[]{new AnimationLayer(clip)}),new UnityVisuals());
+            player.Load(new AnimationAsset(rig, new[] { clip }, new[] { new AnimationLayer(clip) }), new UnityVisuals());
             var left = player.GetNode("left");
             Assert.That(left.GetSiblingIndex(), Is.EqualTo(0));
             player.Seek(1);

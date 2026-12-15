@@ -26,7 +26,7 @@ public class TimelinePlayerTests
         p.Play();
         p.Advance(2.5, hits);
         Near(p.Time, 1.4);
-        Near(p.Frame.Pose[new("overlay","shader.wipe")].Number, 1);
+        Near(p.Frame.Pose[new("overlay", "shader.wipe")].Number, 1);
         Assert.That(p.Playing, Is.False);
         Assert.That(hits.Single().Marker.Name, Is.EqualTo("covered"));
         Assert.That(p.Advance(10, hits), Is.False);
@@ -40,18 +40,18 @@ public class TimelinePlayerTests
     public void BoundaryHoldIncludesEverySimultaneousMarkerAndNothingAfter()
     {
         var clip = new AnimationClip("events", 1, Array.Empty<Track>(),
-            new[] {new Marker(.2,"before"),new Marker(.3,"covered"),new Marker(.3,"sound"),new Marker(.4,"tail")});
-        var rig = new Rig(new[]{new RigNode("root")},new Pose());
-        var asset = new AnimationAsset(rig, new[]{clip},new[]{new AnimationLayer(clip)});
-        var p = new TimelinePlayer(asset){PauseAt="covered"};
+            new[] { new Marker(.2, "before"), new Marker(.3, "covered"), new Marker(.3, "sound"), new Marker(.4, "tail") });
+        var rig = new Rig(new[] { new RigNode("root") }, new Pose());
+        var asset = new AnimationAsset(rig, new[] { clip }, new[] { new AnimationLayer(clip) });
+        var p = new TimelinePlayer(asset) { PauseAt = "covered" };
         var hits = new List<MarkerHit>();
         p.Restart();
-        p.Advance(1,hits);
-        Assert.That(hits.Select(h=>h.Marker.Name),Is.EqualTo(new[]{"before","covered","sound"}));
+        p.Advance(1, hits);
+        Assert.That(hits.Select(h => h.Marker.Name), Is.EqualTo(new[] { "before", "covered", "sound" }));
         p.Play();
-        p.Advance(1,hits);
-        Assert.That(hits.Last().Marker.Name,Is.EqualTo("tail"));
-        Assert.That(hits.Count,Is.EqualTo(4));
+        p.Advance(1, hits);
+        Assert.That(hits.Last().Marker.Name, Is.EqualTo("tail"));
+        Assert.That(hits.Count, Is.EqualTo(4));
     }
 
     [Test]
@@ -83,10 +83,10 @@ public class TimelinePlayerTests
         var live = Open();
         var seek = new TimelinePlayer(live.Asset);
         live.Play();
-        for (int i=1; i<=180; i++)
+        for (int i = 1; i <= 180; i++)
         {
-            live.Advance(1d/60);
-            seek.Seek(i/60d);
+            live.Advance(1d / 60);
+            seek.Seek(i / 60d);
             foreach (var channel in live.Frame.Pose)
                 if (channel.Value.Kind == ValueKind.Number)
                     Near(channel.Value.Number, seek.Frame.Pose[channel.Key].Number);
@@ -104,15 +104,22 @@ public class TimelinePlayerTests
     [TestCase(0, 3)]
     public void UnityLocalComponentsReconstructPivotMirrorsAndCollapsedAxes(float sx, float sy)
     {
-        var rest = new Pose { [Scale]=sx, [new("root","scale.y")]=sy, [Angle]=73,
-            [new("root","rotation.x")]=25, [new("root","position.y")]=3, [new("root","pivot.x")]=15 };
-        var rig = new Rig(new[]{new RigNode("root")},rest);
+        var rest = new Pose
+        {
+            [Scale] = sx,
+            [new("root", "scale.y")] = sy,
+            [Angle] = 73,
+            [new("root", "rotation.x")] = 25,
+            [new("root", "position.y")] = 3,
+            [new("root", "pivot.x")] = 15
+        };
+        var rig = new Rig(new[] { new RigNode("root") }, rest);
         var frame = rig.CreateFrame();
-        rig.Evaluate(Array.Empty<AnimationLayer>(),0,frame);
-        var n=frame["root"];
-        var trs=Matrix4x4.CreateScale(n.LocalScale)*Matrix4x4.CreateFromQuaternion(n.LocalRotation)
-            *Matrix4x4.CreateTranslation(n.Local.Translation);
-        foreach (var point in new[]{Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ})
-            Near(Vector3.Distance(Vector3.Transform(point,n.Local),Vector3.Transform(point,trs)),0);
+        rig.Evaluate(Array.Empty<AnimationLayer>(), 0, frame);
+        var n = frame["root"];
+        var trs = Matrix4x4.CreateScale(n.LocalScale) * Matrix4x4.CreateFromQuaternion(n.LocalRotation)
+            * Matrix4x4.CreateTranslation(n.Local.Translation);
+        foreach (var point in new[] { Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ })
+            Near(Vector3.Distance(Vector3.Transform(point, n.Local), Vector3.Transform(point, trs)), 0);
     }
 }

@@ -11,7 +11,7 @@
       "depth": 0,
       "source": "embedded",
       "dependencies": {
-        "com.ked.animation.core": "0.2.0",
+        "com.ked.animation.core": "0.3.0",
         "com.unity.ugui": "2.0.0"
       }
     },

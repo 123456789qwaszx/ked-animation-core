@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Authors>KED</Authors>
     <Description>Editable documents and curve tools for KED animation assets.</Description>
     <RepositoryUrl>https://github.com/123456789qwaszx/ked-animation-core</RepositoryUrl>

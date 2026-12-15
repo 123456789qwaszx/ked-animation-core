@@ -1,4 +1,4 @@
-# KED Animation Core 0.2.0
+# KED Animation Core 0.3.0
 
 독립적인 C# 애니메이션 평가 라이브러리. 클립 한 벌을 여러 대상에 재사용하고, 타임라인에서 임의 시각으로 이동해도 같은 입력에 같은 포즈를 얻도록 설계했다. Unity 프로젝트의 `Assets` 밖에 두었다.
 
@@ -10,7 +10,15 @@
 
 [저작 및 변환 가이드](docs/AUTHORING.md) · [구현 계획과 도구 경계](docs/PLAN.md) · [평가 및 파일 계약](docs/CONTRACT.md) · [자동 검증](tests/Ked.Animation.Core.Tests)
 
-## 빌드
+## Unity에서 실행
+
+Unity 6000.3.16f1로 저장소 루트를 연 다음 [KedAnimationDemo.unity](Assets/Scenes/KedAnimationDemo.unity)를 열고 Play를 누른다. 6초 동안 티켓 팝업, 이모지 교체, 사각 마스크 컷인, 셰이더 전환을 확인할 수 있다. HOLD AT COVER를 켜면 2.85초에서 멈추며 PLAY로 재개한다.
+
+[Unity 설치 및 조작 가이드](docs/UNITY.md) · [재생 컴포넌트](Packages/com.ked.animation.unity/Runtime/KedAnimationPlayer.cs) · [데모 실행 데이터](Assets/KedAnimation/Demo/Resources/KedRuntimeExample.json) · [Play Mode 테스트](Assets/KedAnimation/Tests/KedPlayerTests.cs)
+
+저장소는 코어 C# 소스를 로컬 Unity 패키지로 공유한다. CI의 Unity adapter 산출물에는 두 패키지와 예제 장면이 들어 있다. 다른 프로젝트로 옮길 때는 패키지와 코어 DLL을 중복해서 넣지 않는다.
+
+## .NET 빌드
 
 .NET 10 SDK가 설치된 환경에서 저장소 루트를 기준으로 실행한다.
 
@@ -23,7 +31,7 @@ dotnet restore tests/Ked.Animation.PackageSmoke --source ./artifacts
 dotnet run --project tests/Ked.Animation.PackageSmoke --configuration Release --no-restore -- samples/effects.project.json
 ```
 
-실행 환경은 `Ked.Animation.Core.0.2.0.nupkg`만 필요하다. .NET 10 저작 도구는 두 패키지를 같은 로컬 원본에 두고 `Ked.Animation.Authoring.0.2.0.nupkg`을 참조한다. 마지막 두 줄은 소스 참조 없이 패키지를 설치해 미리보기와 재로딩한 배포 데이터를 73프레임 동안 대조한다.
+독립 .NET 재생 환경은 `Ked.Animation.Core.0.3.0.nupkg`만 필요하다. .NET 10 저작 도구는 두 패키지를 같은 로컬 원본에 두고 `Ked.Animation.Authoring.0.3.0.nupkg`을 참조한다. 마지막 두 줄은 소스 참조 없이 패키지를 설치해 미리보기와 재로딩한 배포 데이터를 73프레임 동안 대조한다.
 
 ## 원본 하나를 두 그림에 배치하기
 
@@ -89,4 +97,4 @@ binding.Restore();     // scale = 2, angle = 20
 
 ## 적용 범위
 
-기존 CharacterRig 도구는 Unity가 정한 계층과 컨트롤러 위의 모션 편집을 유지한다. 별도 연출 도구는 그림·그룹·피벗을 편집해 팝업, 컷인 외곽, 이모지, 전환을 만든다. 기존 대본, 이미지 로더, 렌더러, 화면 전환의 실제 장면 교체는 해당 호스트에 남는다. 이 저장소에는 두 도구와 Unity 어댑터가 포함되지 않는다.
+기존 CharacterRig 도구는 Unity가 정한 계층과 컨트롤러 위의 모션 편집을 유지한다. 별도 연출 도구는 그림·그룹·피벗을 편집해 팝업, 컷인 외곽, 이모지, 전환을 만든다. Unity 어댑터는 UGUI 계층 생성과 렌더링을 담당한다. 기존 대본, 이미지 로드와 장면 교체는 호스트가 맡는다. 독립 저작 도구 UI 및 런처 연동은 후속 작업이다.
