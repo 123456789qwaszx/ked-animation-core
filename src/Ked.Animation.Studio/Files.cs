@@ -75,7 +75,7 @@ internal sealed partial class MainWindow
             }
             var path = await Destination(true);
             if (path == null) return;
-            MotionFile.Write(path, MotionFile.Export(Session.Document, Session.Pictures));
+            MotionFile.Write(path, MotionFile.Export(Session.Document, Session.Pictures, Session.Data));
             Notify("Unity 내보내기 완료   ·   " + path);
         }
         catch (Exception ex) { Notify(ex.Message, true); }
@@ -87,9 +87,9 @@ internal sealed partial class MainWindow
         {
             var path = await Pick(ProjectFile);
             if (path == null || !await MayLeave()) return;
-            var (d, bank) = MotionFile.Read(File.ReadAllBytes(path));
+            var (d, bank, data) = MotionFile.Read(File.ReadAllBytes(path));
             Session next;
-            try { next = new Session(d, bank, path); }
+            try { next = new Session(d, bank, path, data); }
             catch { bank.Dispose(); throw; }
             Switch(next, Path.GetFileNameWithoutExtension(path));
         }
@@ -164,10 +164,10 @@ internal sealed partial class MainWindow
         catch (Exception ex) { Notify(ex.Message, true); }
     }
 
-    private async Task Replace(bool example)
+    private async Task Replace(bool example, bool rig = false)
     {
         if (!await MayLeave()) return;
-        Switch(example ? Demo.Create() : new Session(Motion.New(), new()), example ? "Golden Hour" : "새 모션");
+        Switch(example ? Demo.Create(rig) : new Session(Motion.New(), new()), rig ? "Golden Hour Rig" : example ? "Golden Hour" : "새 모션");
     }
 
     private void Switch(Session next, string title)
@@ -175,6 +175,8 @@ internal sealed partial class MainWindow
         var previous = Session;
         Session = next;
         name = title;
+        treeMode = 0;
+        setName = "";
         stage.Fit();
         timeline.Fit();
         timeline.Graph = timeline.Compare = false;

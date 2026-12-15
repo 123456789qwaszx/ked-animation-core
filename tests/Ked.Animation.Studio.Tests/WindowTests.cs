@@ -224,6 +224,60 @@ public sealed class WindowTests
             Assert.That(s.Warning, Is.Null);
             Assert.That(s.Document.Clips[0].Markers.Single(m => m.Name == "covered").Time * 30, Is.EqualTo(108).Within(.001));
             Click("실행 취소");
+            window.Width = 1440;
+            window.Height = 908;
+            Draw();
+            Click("리그 예제");
+            s = window.Session;
+            Assert.That(s.Data.Guides, Has.Count.EqualTo(2));
+            if (output != null)
+            {
+                File.WriteAllBytes(Path.Combine(output, "GoldenHour-Rig.kedmotion"), MotionFile.Save(s.Document, s.Pictures, s.Data));
+                File.WriteAllBytes(Path.Combine(output, "GoldenHour-Rig.motion.json"), MotionFile.Export(s.Document, s.Pictures, s.Data));
+            }
+            var strip = (TweenStrip)Find("Tween");
+            Point Tween(double ratio) => strip.TranslatePoint(strip.At(ratio), window)!.Value;
+            Drag(At(30, 8), At(30, 8));
+            float initial = s.Number("position.y");
+            window.MouseMove(Tween(.5));
+            window.MouseDown(Tween(.5), MouseButton.Left);
+            window.MouseMove(Tween(.25), RawInputModifiers.LeftMouseButton);
+            Draw("KED-Motion-Tween");
+            Assert.That(s.Number("position.y"), Is.EqualTo(-188.25).Within(.01));
+            Key(PhysicalKey.Escape);
+            window.MouseUp(Tween(.25), MouseButton.Left);
+            Assert.That(s.Number("position.y"), Is.EqualTo(initial));
+            Assert.That(s.CanUndo, Is.False);
+            Drag(Tween(.25), Tween(.5));
+            Assert.That(s.Number("position.y"), Is.EqualTo(-171.5).Within(.01));
+            Click("실행 취소");
+            void CtrlClick(string name)
+            {
+                var control = Find(name);
+                var p = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+                window.MouseMove(p);
+                window.MouseDown(p, MouseButton.Left, RawInputModifiers.Control);
+                window.MouseUp(p, MouseButton.Left, RawInputModifiers.Control);
+                Draw();
+            }
+            CtrlClick("Channel_rotation_z");
+            Assert.That(s.Channels, Has.Count.EqualTo(2));
+            var locator = s.Data.Guides.First(pair => pair.Value.Shape == Symbol.Cross).Key;
+            CtrlClick("Node_" + locator);
+            Assert.That(s.SelectedIds, Has.Count.EqualTo(2));
+            Click("선택 세트");
+            Draw("KED-Motion-Selection");
+            Click("레이어");
+            s.Select(s.Document.Nodes.Single(n => n.Name == "노을 풍경").Id);
+            window.Refresh();
+            Draw();
+            Click("+   계층과 이미지");
+            Draw("KED-Motion-Relations");
+            Click("−   계층과 이미지");
+            Click("변환");
+            Click("+ 로케이터");
+            Assert.That(s.Data.Guides, Has.Count.EqualTo(3));
+            Click("실행 취소");
             Click("새 작업");
             Assert.That(window.Session.Document.Nodes, Has.Count.EqualTo(1));
             Click("전환 추가");

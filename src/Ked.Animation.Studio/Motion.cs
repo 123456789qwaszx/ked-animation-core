@@ -22,7 +22,7 @@ internal static class Motion
         ["size.x"] = "너비",
         ["size.y"] = "높이",
         ["drawOrder"] = "표시 순서",
-        ["mask"] = "자식 마스크",
+        ["mask"] = "마스크 사용",
         ["shader.wipe"] = "와이프",
         ["color.r"] = "빨강",
         ["color.g"] = "초록",

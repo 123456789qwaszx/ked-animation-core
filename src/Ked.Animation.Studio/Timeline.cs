@@ -90,7 +90,7 @@ internal sealed partial class Timeline(MainWindow host) : Surface(host)
             var lane = lanes.FirstOrDefault(l => Math.Abs(l.Center - start.Y) <= row / 2);
             if (lane != null)
             {
-                if (lane.Property.Length != 0) S.Property = lane.Property;
+                if (lane.Property.Length != 0) S.ActivateProperty(lane.Property);
                 S.SelectKeys(S.Keys().Where(k => lane.Property == "" || k.Property == lane.Property).Select(k => k.Id), extend);
                 Host.Refresh();
             }
@@ -113,7 +113,7 @@ internal sealed partial class Timeline(MainWindow host) : Surface(host)
             }
             if (drag != null)
             {
-                if (drag.Property != "") S.Property = drag.Property;
+                if (drag.Property != "") S.ActivateProperty(drag.Property);
                 if (drag.Side == null && (extend || !drag.Ids.All(S.Selection.Contains)))
                     S.SelectKeys(drag.Ids, extend);
                 if (!PinTime || e.ClickCount >= 2) S.Seek(drag.Time);
@@ -183,7 +183,7 @@ internal sealed partial class Timeline(MainWindow host) : Surface(host)
             if (picked.Length == 0 && ((Vector)(end - start)).Length < 3)
             {
                 var lane = lanes.FirstOrDefault(l => Math.Abs(l.Center - end.Y) <= row / 2);
-                if (lane != null && lane.Property != "") S.Property = lane.Property;
+                if (lane != null && lane.Property != "") S.ActivateProperty(lane.Property);
                 S.Seek(S.Snap(Seconds(end.X)));
             }
         }

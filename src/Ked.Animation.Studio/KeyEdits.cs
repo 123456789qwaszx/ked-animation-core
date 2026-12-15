@@ -3,7 +3,7 @@ using Ked.Animation.Core;
 
 namespace Ked.Animation.Studio;
 
-internal readonly record struct KeyRef(string Property, string Id, double Time);
+internal readonly record struct KeyRef(string Node, string Property, string Id, double Time);
 
 internal static class KeyEdits
 {
@@ -22,8 +22,8 @@ internal static class KeyEdits
         OutSlope = k.OutSlope
     };
 
-    // Only the selected node, its tracks and timing markers are writable in a pointer gesture.
-    public static AnimationDocument Draft(AnimationDocument source, string node)
+    // Only selected nodes, their tracks and timing markers are writable in a pointer gesture.
+    public static AnimationDocument Draft(AnimationDocument source, IReadOnlyCollection<string> nodes)
     {
         var clip = source.Clips[0];
         return new AnimationDocument
@@ -31,13 +31,13 @@ internal static class KeyEdits
             FramesPerSecond = source.FramesPerSecond,
             Rules = source.Rules,
             Layers = source.Layers,
-            Nodes = source.Nodes.Select(n => n.Id == node ? new NodeDocument
-            { Id = node, Name = n.Name, ParentId = n.ParentId, Rest = new(n.Rest) } : n).ToList(),
+            Nodes = source.Nodes.Select(n => nodes.Contains(n.Id) ? new NodeDocument
+            { Id = n.Id, Name = n.Name, ParentId = n.ParentId, Rest = new(n.Rest) } : n).ToList(),
             Clips = [new ClipDocument
             {
                 Id = clip.Id, Name = clip.Name, Duration = clip.Duration,
                 Markers = clip.Markers.Select(m => new MarkerDocument { Id = m.Id, Time = m.Time, Name = m.Name, Payload = m.Payload }).ToList(),
-                Tracks = clip.Tracks.Select(t => t.Channel.Node == node ? new TrackDocument
+                Tracks = clip.Tracks.Select(t => nodes.Contains(t.Channel.Node) ? new TrackDocument
                 {
                     Id = t.Id, Channel = t.Channel, Mode = t.Mode,
                     Curve = t.Curve is { } c ? new CurveDocument
@@ -94,8 +94,8 @@ internal sealed partial class Session
     private List<TrackDocument> clipboard = [];
     public bool HasClipboard => clipboard.Count > 0;
     public HashSet<string> Selection { get; } = [];
-    public IEnumerable<KeyRef> Keys() => Document.Clips[0].Tracks.Where(t => t.Channel.Node == NodeId)
-        .SelectMany(t => Motion.Keys(t).Select(k => new KeyRef(t.Channel.Property, k.Id, k.Time)));
+    public IEnumerable<KeyRef> Keys() => Document.Clips[0].Tracks.Where(t => Includes(t.Channel.Node))
+        .SelectMany(t => Motion.Keys(t).Select(k => new KeyRef(t.Channel.Node, t.Channel.Property, k.Id, k.Time)));
 
     public void SelectKeys(IEnumerable<string> ids, bool extend = false)
     {
@@ -106,27 +106,27 @@ internal sealed partial class Session
 
     public void DeleteKeys()
     {
-        RequireWritable();
+        RequireAllWritable();
         if (Selection.Count == 0) throw new InvalidOperationException("삭제할 키를 먼저 선택하세요.");
         Edit(d =>
         {
-            foreach (var k in Keys().Where(k => Selection.Contains(k.Id))) Motion.RemoveKey(d, NodeId, k.Property, k.Time);
+            foreach (var k in Keys().Where(k => Selection.Contains(k.Id))) Motion.RemoveKey(d, k.Node, k.Property, k.Time);
         });
     }
 
     public void EditKeys(Action<EditableKey> change)
     {
-        RequireWritable();
+        RequireAllWritable();
         Edit(d =>
         {
-            foreach (var t in d.Clips[0].Tracks.Where(t => t.Channel.Node == NodeId))
+            foreach (var t in d.Clips[0].Tracks.Where(t => Includes(t.Channel.Node)))
                 foreach (var key in t.Curve?.Keys.Where(k => Selection.Contains(k.Id)) ?? []) change(key);
         });
     }
 
     public void Adjust(AnimationDocument d, double seconds, double factor = 1, double valueDelta = 0)
     {
-        RequireWritable();
+        RequireAllWritable();
         var selected = Keys().Where(k => Selection.Contains(k.Id)).ToArray();
         if (selected.Length == 0 || !(factor > 0)) throw new InvalidOperationException("편집할 키와 양수 시간 배율이 필요합니다.");
         double pivot = selected.Min(k => k.Time);
@@ -137,15 +137,15 @@ internal sealed partial class Session
             if (Motion.Same(time, 0)) return 0;
             return time;
         }
-        foreach (var g in selected.GroupBy(k => k.Property))
+        foreach (var g in selected.GroupBy(k => (k.Node, k.Property)))
         {
-            var track = d.Track(NodeId, g.Key)!;
+            var track = d.Track(g.Key.Node, g.Key.Property)!;
             if (track.Curve is { } curve)
             {
                 foreach (var k in curve.Keys.Where(k => Selection.Contains(k.Id)))
                 {
                     k.Input = Move(k.Input);
-                    if (Property == g.Key) k.Value += (float)valueDelta;
+                    if (Property == g.Key.Property) k.Value += (float)valueDelta;
                     k.InSlope /= factor;
                     k.OutSlope /= factor;
                 }
@@ -161,8 +161,9 @@ internal sealed partial class Session
     public void CopyKeys()
     {
         if (Selection.Count == 0) throw new InvalidOperationException("복사할 키를 선택하세요.");
-        var copy = KeyEdits.Draft(Document, NodeId);
-        clipboard = copy.Clips[0].Tracks.Where(t => t.Channel.Node == NodeId && Motion.Keys(t).Any(k => Selection.Contains(k.Id))).ToList();
+        var copy = KeyEdits.Draft(Document, SelectedIds);
+        clipboard = copy.Clips[0].Tracks.Where(t => Includes(t.Channel.Node) && Motion.Keys(t).Any(k => Selection.Contains(k.Id)))
+            .OrderBy(t => SelectedIds.IndexOf(t.Channel.Node)).ToList();
         foreach (var track in clipboard)
         {
             track.Curve?.Keys.RemoveAll(k => !Selection.Contains(k.Id));
@@ -172,11 +173,20 @@ internal sealed partial class Session
 
     public void PasteKeys()
     {
-        RequireWritable();
+        RequireAllWritable();
         if (clipboard.Count == 0) throw new InvalidOperationException("먼저 Ctrl+C로 키를 복사하세요.");
         var before = Keys().Select(k => k.Id).ToHashSet();
         double offset = Time - clipboard.SelectMany(Motion.Keys).Min(k => k.Time);
-        Edit(d => KeyEdits.Paste(d, NodeId, clipboard, offset));
+        var groups = clipboard.GroupBy(t => t.Channel.Node).ToArray();
+        if (groups.Length != 1 && groups.Length != SelectedIds.Count) throw new InvalidOperationException("원본과 대상의 노드 수가 다릅니다.");
+        Edit(d =>
+        {
+            for (int i = 0; i < SelectedIds.Count; i++)
+            {
+                var source = groups.Length == 1 ? groups[0] : groups.All(g => Includes(g.Key)) ? groups.Single(g => g.Key == SelectedIds[i]) : groups[i];
+                KeyEdits.Paste(d, SelectedIds[i], source, offset);
+            }
+        });
         SelectKeys(Keys().Select(k => k.Id).Where(id => !before.Contains(id)));
     }
 }

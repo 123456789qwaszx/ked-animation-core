@@ -6,6 +6,86 @@ namespace Ked.Animation.Studio;
 
 internal sealed partial class Stage
 {
+    // Only the drawn contour and center should steal a click from artwork inside a control.
+    internal readonly record struct ControlHit(string Id, Point Point, float Size, Symbol Shape, float Angle)
+    {
+        public bool Contains(Point cursor)
+        {
+            var offset = (Vector)(cursor - Point);
+            if (offset.Length <= 7) return true;
+            double c = Math.Cos(Angle), s = Math.Sin(Angle);
+            double x = offset.X * c + offset.Y * s, y = Math.Abs(offset.Y * c - offset.X * s);
+            const double tolerance = 5;
+            return Shape switch
+            {
+                Symbol.Circle => Math.Abs(offset.Length - Size) <= tolerance,
+                Symbol.Box => Math.Abs(Math.Max(Math.Abs(x), y) - Size) <= tolerance,
+                Symbol.Arrow => Math.Abs(x) <= Size + tolerance && (y <= tolerance ||
+                    x >= .4 * Size - tolerance && Math.Abs(x + 1.2 * y - Size) <= tolerance * 1.56),
+                _ => Math.Min(Math.Abs(x), y) <= tolerance && Math.Max(Math.Abs(x), y) <= Size + tolerance
+            };
+        }
+    }
+
+    private readonly List<ControlHit> controlHits = [];
+    private static readonly SKTypeface GuideFace = SKTypeface.FromFamilyName(
+        OperatingSystem.IsWindows() ? "Malgun Gothic" : "Noto Sans CJK KR") ?? SKTypeface.Default;
+
+    private void DrawControl(SKCanvas canvas, string id, Guide guide, string name)
+    {
+        var world = S.Player.Frame[id].World;
+        var v = System.Numerics.Vector3.Transform(new System.Numerics.Vector3(Value(id, "pivot.x"), Value(id, "pivot.y"), Value(id, "pivot.z")), world);
+        var center = Center + new Vector(v.X * scale, -v.Y * scale);
+        var ink = SKColor.Parse(S.Locked.Contains(id) ? "#9BAABB" : S.Includes(id) ? "#66E2C6" : guide.Color);
+        using var paint = new SKPaint { IsAntialias = true, Color = ink, Style = SKPaintStyle.Stroke, StrokeWidth = 2 };
+        float size = guide.Size;
+        canvas.Save();
+        canvas.Translate(v.X, -v.Y);
+        canvas.Scale(1 / scale);
+        canvas.Save();
+        float angle = -MathF.Atan2(world.M12, world.M11);
+        canvas.RotateRadians(angle);
+        switch (guide.Shape)
+        {
+            case Symbol.Circle: canvas.DrawCircle(0, 0, size, paint); break;
+            case Symbol.Box: canvas.DrawRect(-size, -size, size * 2, size * 2, paint); break;
+            case Symbol.Arrow:
+                canvas.DrawLine(-size, 0, size, 0, paint);
+                canvas.DrawLine(size, 0, size * .4f, -size * .5f, paint);
+                canvas.DrawLine(size, 0, size * .4f, size * .5f, paint);
+                break;
+            default: canvas.DrawLine(-size, 0, size, 0, paint); canvas.DrawLine(0, -size, 0, size, paint); break;
+        }
+        canvas.Restore();
+        paint.Style = SKPaintStyle.Fill;
+        canvas.DrawCircle(0, 0, 3, paint);
+        if (guide.ShowName)
+        {
+            using var font = new SKFont(GuideFace, 12);
+            var label = name.Length > 26 ? name[..25] + "…" : name;
+            paint.Color = SKColor.Parse("#DF121C29");
+            float width = font.MeasureText(label) + 14;
+            float left = center.X + size + 6 + width <= Bounds.Width ? size + 6 : -size - 6 - width;
+            canvas.DrawRoundRect(left, -11, width, 22, 4, 4, paint);
+            paint.Color = ink;
+            canvas.DrawText(label, left + 7, 4, SKTextAlign.Left, font, paint);
+        }
+        if (!S.Locked.Contains(id))
+        {
+            controlHits.Add(new(id, center, size, guide.Shape, angle));
+            if (id == S.NodeId)
+            {
+                if (!Busy) pivot = center;
+                canvas.DrawLine(0, -size, 0, -size - 19, paint);
+                canvas.DrawCircle(0, -size - 19, 4.5f, paint);
+                canvas.DrawRect(size - 3, size - 3, 7, 7, paint);
+                handles.Add((Tool.Rotate, center + new Vector(0, -size - 19)));
+                handles.Add((Tool.Scale, center + new Vector(size, size)));
+            }
+        }
+        canvas.Restore();
+    }
+
     private void DrawHandles(SKCanvas c, SKMatrix matrix, SKRect bounds, SKRect parentClip, SKRect stage)
     {
         using var pen = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.3f / scale };

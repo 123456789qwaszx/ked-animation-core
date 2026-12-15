@@ -49,10 +49,10 @@ jobs:
             if (!$application.HasExited) { $application.Kill() }
           }
           Get-ChildItem artifacts/studio/*.pdb | Remove-Item
-          Copy-Item artifacts/examples/GoldenHour.* artifacts/studio/
+          Copy-Item artifacts/examples/GoldenHour*.* artifacts/studio/
           Copy-Item docs/STUDIO.md artifacts/studio/
       - uses: actions/upload-artifact@v4
         with:
-          name: KED-Motion-Studio-0.2.0-win-x64
+          name: KED-Motion-Studio-0.3.0-win-x64
           path: artifacts/studio/
           if-no-files-found: error

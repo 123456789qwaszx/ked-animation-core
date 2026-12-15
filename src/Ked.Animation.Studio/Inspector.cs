@@ -14,7 +14,7 @@ internal sealed partial class MainWindow
 {
     private readonly Dictionary<string, (Button Title, TextBox Box, Button Toggle)> fields = [];
     private bool rebuilding;
-    private readonly HashSet<string> openSections = ["변환"];
+    private readonly HashSet<string> openSections = ["변환", "정렬과 맞추기", "컨트롤 표시"];
     private readonly TextBlock keyCount = Label("", Accent, 12, true);
     private static bool Percent(string property) => property.StartsWith("scale.") || property.StartsWith("color.") || property is "opacity" or "shader.wipe";
     private static string Unit(string property) => Percent(property) ? "%" : property.StartsWith("rotation.") ? "°" :
@@ -133,17 +133,16 @@ internal sealed partial class MainWindow
         }
         var s = Session;
         var n = s.Selected;
-        var parents = s.Document.Nodes.Where(parent => parent.Id != n.Id).ToArray();
+
         var nameBox = Field(n.Name, text => s.Edit(d => d.Nodes.Single(x => x.Id == n.Id).Name = text));
         nameBox.Name = "NodeName";
         nameBox.IsEnabled = !s.ReadOnly;
         Add(Line("54,*", Label("이름", Quiet), nameBox));
+        if (s.Multi && Section("정렬과 맞추기")) AddAlignment(Add);
+        if (s.Data.Guides.TryGetValue(n.Id, out var guide) && Section("컨트롤 표시")) AddGuide(Add, guide);
         if (Section("계층과 이미지"))
         {
-            Add(Line("54,*", Label("부모", Quiet), Choice(parents.Select(x => x.Name).Prepend("장면 루트").ToArray(),
-                Array.FindIndex(parents, p => p.Id == n.ParentId) + 1,
-                i => Change(() => { s.RequireWritable(); s.Edit(d => d.Nodes.Single(x => x.Id == n.Id).ParentId = i == 0 ? null : parents[i - 1].Id); }))));
-
+            AddRelations(Add);
             if (n.Rest.ContainsKey("sprite"))
             {
                 spriteToggle = Btn("◇", () => Change(() => s.PutKey("sprite")), "그림 교체 키");
@@ -157,7 +156,8 @@ internal sealed partial class MainWindow
         void Property(string property)
         {
             if (!n.Rest.ContainsKey(property)) return;
-            var title = Btn(Motion.Labels[property], () => { s.Property = property; s.Selection.Clear(); Refresh(); }, property, SurfaceColor, Quiet);
+            var title = SelectButton(Motion.Labels[property], extend => { s.SelectChannel(property, extend); Refresh(); }, property + "   ·   Ctrl로 채널 추가");
+            title.Name = "Channel_" + property.Replace('.', '_');
             title.HorizontalContentAlignment = HorizontalAlignment.Left;
             title.Padding = new Thickness(5, 0);
             var box = Field(DisplayValue(property), text => s.Set(property, (float)(Parse(text) / (Percent(property) ? 100 : 1))), true);
@@ -223,8 +223,13 @@ internal sealed partial class MainWindow
         if (frame != null && !frame.IsFocused) frame.Text = s.Player.Playing ? Math.Round(s.Time * s.Fps).ToString(CultureInfo.InvariantCulture) : Number(s.Time * s.Fps);
         foreach (var (property, widgets) in fields)
         {
-            if (!widgets.Box.IsFocused) widgets.Box.Text = DisplayValue(property);
-            bool selected = property == s.Property;
+            if (!widgets.Box.IsFocused)
+            {
+                bool mixed = s.Multi && s.SelectedIds.Any(id => !s.Player.Frame.Pose.TryGet(new(id, property), out var v) || v.Number != s.Number(property));
+                widgets.Box.Text = mixed ? "" : DisplayValue(property);
+                widgets.Box.PlaceholderText = mixed ? "여러 값" : null;
+            }
+            bool selected = s.ActiveChannels.Contains(property);
             widgets.Title.Foreground = Brush(selected ? Accent : Quiet);
             widgets.Title.Background = Brush(selected ? Active : SurfaceColor);
             IndicateKey(widgets.Toggle, property);
@@ -265,7 +270,7 @@ internal sealed partial class MainWindow
                 Btn("×1.25",()=>Retime(0,1.25),"첫 선택 키 기준으로 시간 확대")]);
         keyTools.Children.AddRange([Btn("복사",()=>Change(s.CopyKeys),"Ctrl + C"),Btn("붙여넣기",()=>Change(s.PasteKeys),"Ctrl + V"),
             Btn("삭제",()=>Change(s.DeleteKeys),"Delete")]);
-        var selected = s.Document.Clips[0].Tracks.Where(t => t.Channel.Node == s.NodeId)
+        var selected = s.Document.Clips[0].Tracks.Where(t => s.Includes(t.Channel.Node))
             .SelectMany(t => t.Curve?.Keys ?? []).Where(k => s.Selection.Contains(k.Id)).ToArray();
         if (selected.Length == 0) return;
         int Common(Func<EditableKey, int> get) => selected.All(k => get(k) == get(selected[0])) ? get(selected[0]) : -1;
@@ -290,7 +295,7 @@ internal sealed partial class MainWindow
             if (linked) s.EditKeys(k => k.Linked = false);
             else s.Edit(d =>
             {
-                foreach (var t in d.Clips[0].Tracks.Where(t => t.Channel.Node == s.NodeId && t.Curve != null))
+                foreach (var t in d.Clips[0].Tracks.Where(t => s.Includes(t.Channel.Node) && t.Curve != null))
                     foreach (var k in t.Curve!.Keys.Where(k => s.Selection.Contains(k.Id))) t.Curve.Unify(k.Id, Handle.Out);
             });
         }));

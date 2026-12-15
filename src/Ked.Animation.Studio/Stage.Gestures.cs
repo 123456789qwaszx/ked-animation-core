@@ -13,8 +13,8 @@ internal sealed partial class Stage
     private readonly List<(Tool Tool, Point Position)> handles = [];
     private Point start, pivot;
     private Vector pan, panStart;
-    private Matrix3x2 inverse, localInverse;
-    private Matrix4x4 local;
+    private Matrix3x2 inverse, plane;
+    public bool SnapEnabled { get; set; }
     private Tool tool;
     private IPointer? pointer;
     public bool Busy => pointer != null;
@@ -56,16 +56,23 @@ internal sealed partial class Stage
             {
                 var point = (start - Center) / scale;
                 var stack = hits.Where(h => Contains(h, new((float)point.X, (float)point.Y))).Reverse().ToArray();
-                if (stack.Length == 0) return;
-                int index = e.KeyModifiers.HasFlag(KeyModifiers.Alt) ? (Array.FindIndex(stack, h => h.Id == S.NodeId) + 1) % stack.Length : 0;
-                S.Select(stack[index].Id);
+                var ids = controlHits.Where(h => h.Contains(start))
+                    .OrderBy(h => ((Vector)(h.Point - start)).Length).Select(h => h.Id).Concat(stack.Select(h => h.Id)).Distinct().ToArray();
+                if (ids.Length == 0) return;
+                int index = e.KeyModifiers.HasFlag(KeyModifiers.Alt) ? (Array.IndexOf(ids, S.NodeId) + 1) % ids.Length : 0;
+                if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+                {
+                    S.Select(ids[index], true);
+                    Host.Refresh();
+                    e.Handled = true;
+                    return;
+                }
+                if (!S.Includes(ids[index])) S.Select(ids[index]);
             }
             if (S.Player.Playing) S.Seek(S.Snap(S.Time));
             Host.Refresh();
-            local = S.Player.Frame[S.NodeId].Local;
-            var localPlane = new Matrix3x2(local.M11, local.M12, local.M21, local.M22, 0, 0);
-            if (!Matrix3x2.Invert(ParentPlane(), out inverse) ||
-                tool == Tool.Pivot && !Matrix3x2.Invert(localPlane, out localInverse))
+            plane = ParentPlane();
+            if (!Matrix3x2.Invert(plane, out inverse))
             {
                 Host.Notify("축이 겹쳐 화면 좌표를 변환할 수 없습니다. 배율과 회전을 확인하세요.", true);
                 return;
@@ -107,18 +114,25 @@ internal sealed partial class Stage
             var raw = Plane(end - start);
             var delta = Parent(snap && !ParentAxes ? Axis(raw) : raw);
             if (snap && ParentAxes) delta = Axis(delta);
-            if (tool == Tool.Pivot)
-            {
-                var shift = Vector2.TransformNormal(delta, localInverse);
-                Add("pivot.x", shift.X); Add("pivot.y", shift.Y);
-                // Keep T(-pivot) * A * T(pivot + position) invariant, including tilted nodes.
-                var compensation = Vector3.TransformNormal(new Vector3(shift, 0), local) - new Vector3(shift, 0);
-                delta = new(compensation.X, compensation.Y);
-                Add("position.z", compensation.Z);
-            }
-            Add("position.x", delta.X); Add("position.y", delta.Y);
+            var screen = Vector2.TransformNormal(delta, plane);
+            if (tool == Tool.Pivot) return d => S.MovePivot(d, S.NodeId, screen);
+            return d => S.MoveSelection(d, screen, SnapEnabled);
         }
-        return d => S.Transform(d, values);
+        return d =>
+        {
+            S.RequireAllWritable();
+            foreach (var id in S.SelectedIds.Where(id => !S.HasSelectedParent(id)))
+            {
+                var next = new Dictionary<string, float>();
+                foreach (var (prop, value) in values)
+                {
+                    float old = S.Original(prop);
+                    next[prop] = prop == "rotation.z" ? S.Original(id, prop) + (value - old)
+                        : old == 0 ? S.Original(id, prop) : S.Original(id, prop) * (value / old);
+                }
+                S.ApplyValues(d, id, next);
+            }
+        };
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)

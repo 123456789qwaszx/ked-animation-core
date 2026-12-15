@@ -126,7 +126,7 @@ internal sealed partial class Timeline
         row = Math.Clamp((h - Top - 1) / (properties.Count + pinned), 18, 31);
         int capacity = Math.Max(1, (int)((h - Top) / row) - pinned);
         scroll = Math.Clamp(scroll, 0, Math.Max(0, properties.Count - capacity));
-        var all = tracks.SelectMany(t => Motion.Keys(t)).GroupBy(k => k.Time).ToArray();
+        var all = S.Display.Clips[0].Tracks.Where(t => S.Includes(t.Channel.Node)).SelectMany(t => Motion.Keys(t)).GroupBy(k => k.Time).ToArray();
         float Lane(string property, string title, int count)
         {
             float y = Top + (lanes.Count + .5f) * row;
@@ -139,7 +139,7 @@ internal sealed partial class Timeline
             return y;
         }
 
-        float summary = Lane("", "전체 포즈", all.Length);
+        float summary = Lane("", S.Multi ? $"포즈 · {S.SelectedIds.Count}개" : "전체 포즈", all.Length);
         foreach (var g in all)
         {
             float x = X(g.Key);

@@ -38,7 +38,7 @@ public sealed class MotionTests
             Assert.That(source.Warning, Is.Null);
         }
         byte[] bytes = MotionFile.Save(source.Document, source.Pictures);
-        var (reopened, pictures) = MotionFile.Read(bytes);
+        var (reopened, pictures, _) = MotionFile.Read(bytes);
         using var restored = new Session(reopened, pictures);
         Assert.That(reopened.Save(), Is.EqualTo(source.Document.Save()));
         using var json = JsonDocument.Parse(MotionFile.Export(reopened, pictures));
@@ -139,7 +139,7 @@ public sealed class MotionTests
             Assert.That(s.Pictures[token].Png, Is.Not.Empty);
             s.Undo(true);
             Assert.That(s.Dirty, Is.False);
-            var (d, bank) = MotionFile.Read(File.ReadAllBytes(path));
+            var (d, bank, _) = MotionFile.Read(File.ReadAllBytes(path));
             using var other = new Session(d, bank);
             other.Select(s.NodeId);
             other.Seek(s.Time);
@@ -169,7 +169,7 @@ public sealed class MotionTests
         s.Set("opacity", .4f);
         s.Set("mask", 1f);
         s.Edit(d => Motion.SetLength(d, 2));
-        var (d, bank) = MotionFile.Read(MotionFile.Save(s.Document, s.Pictures));
+        var (d, bank, _) = MotionFile.Read(MotionFile.Save(s.Document, s.Pictures));
         using var reopened = new Session(d, bank);
         Assert.That(reopened.Duration, Is.EqualTo(2));
         Assert.That(reopened.Player.Frame[child].WorldOpacity, Is.EqualTo(.4f));

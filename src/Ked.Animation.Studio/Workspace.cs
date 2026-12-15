@@ -12,13 +12,13 @@ internal sealed partial class MainWindow
     {
         var brand = Across(Label("KED", Accent, 16, true), Label("Motion Studio", Ink, 16, true));
         var files = Across(Btn("새 작업", () => _ = Replace(false)), Btn("열기", () => _ = Open()), Btn("저장", () => _ = Save()),
-            Btn("다른 이름으로", () => _ = Save(true)), Btn("예제", () => _ = Replace(true)));
+            Btn("다른 이름으로", () => _ = Save(true)), Btn("예제", () => _ = Replace(true)), Btn("리그 예제", () => _ = Replace(true, true)));
         var top = Line("190,Auto,*,Auto", brand, files, Box(file, SurfaceColor, 20),
             Across(undo, redo, Btn("Unity 내보내기", () => _ = Export(), "Ctrl + E", "#3B536E", "#EEF6FF")));
         var add = Across(Btn("+ PNG", () => _ = Import(false), "그림을 새 노드로 가져오기", Active, Accent),
             Btn("단색", () => Change(() => Session.Add(Motion.Node("단색", Motion.Solid)))),
             Btn("그룹", () => Change(() => Session.Add(Motion.Node("그룹")))));
-        var scene = Rows("39,36,*,38", Line("*,Auto", Across(Label("장면", Ink, 14, true), count), Btn("전환 추가", AddWipe)), add,
+        var scene = Rows("39,36,36,*,38", Line("*,Auto", Across(Label("장면", Ink, 14, true), count), Btn("전환 추가", AddWipe)), add, TreeTabs(),
             new ScrollViewer { Content = nodes, Margin = new Thickness(0, 6) },
             Line("*,6,*", Btn("복제", CopyNode), new Border(), Btn("노드 삭제", () => Change(() =>
             {
@@ -44,7 +44,7 @@ internal sealed partial class MainWindow
             }, timelineArea);
         workspace.RowDefinitions[0].MinHeight = 300;
         workspace.RowDefinitions[2].MinHeight = 237;
-        return Rows("50,2,*,28", Box(top, SurfaceColor, 16), new Border(), workspace,
+        return Rows("48,41,2,*,28", Box(top, SurfaceColor, 16), RigBar(), new Border(), workspace,
             Box(Line("*,Auto", Line("Auto,*", alert, status), Label("Space   재생     ←  →   프레임     K   키     F   선택 맞춤     Esc   취소", Quiet, 11)), Deep));
     }
 
@@ -65,26 +65,36 @@ internal sealed partial class MainWindow
     {
         nodes.Children.Clear();
         count.Text = "  " + Session.Document.Nodes.Count;
-        var tree = Session.Document.Nodes.ToLookup(n => n.ParentId);
-        void Tree(string? parent, int depth)
+        Highlight(rigTab, treeMode == 0);
+        Highlight(displayTab, treeMode == 1);
+        Highlight(setsTab, treeMode == 2);
+        if (treeMode == 2) { ShowSets(); return; }
+        bool display = treeMode == 1;
+        var tree = Session.Document.Nodes.ToLookup(n => display ? Session.Data.Links[n.Id].Group : n.ParentId ?? "");
+        if (display) nodes.Children.Add(Label("앞쪽부터 표시 · 그룹별 순서", Quiet, 11));
+        void Tree(string parent, int depth)
         {
-            foreach (var n in tree[parent].Reverse())
+            var children = tree[parent].Reverse();
+            if (display) children = children.OrderByDescending(n => Session.Original(n.Id, "drawOrder"));
+            foreach (var n in children)
             {
-                bool selected = n.Id == Session.NodeId;
+                bool selected = Session.Includes(n.Id);
                 bool hidden = Session.Hidden.Contains(n.Id);
                 int tracks = Session.Document.Clips[0].Tracks.Count(t => t.Channel.Node == n.Id);
                 string icon = n.Rest.ContainsKey("shader.wipe") ? "◩" : n.Rest.ContainsKey("sprite") ? "▧" : "□";
-                var row = Btn("", () =>
+                if (Session.Data.Guides.TryGetValue(n.Id, out var guide)) icon = guide.Shape switch { Symbol.Cross => "+", Symbol.Box => "□", Symbol.Circle => "○", _ => "→" };
+                var row = SelectButton("", extend =>
                 {
-                    if (Session.NodeId == n.Id) return;
-                    Session.Select(n.Id);
-                    Session.Property = Session.Document.Clips[0].Tracks.Find(t => t.Channel.Node == n.Id)?.Channel.Property ?? "position.x";
+                    Session.Select(n.Id, extend);
+                    if (!extend) Session.Property = Session.Document.Clips[0].Tracks.Find(t => t.Channel.Node == n.Id)?.Channel.Property ?? "position.x";
                     Refresh();
-                }, n.Name, selected ? Active : SurfaceColor);
+                }, n.Name + "   ·   Ctrl로 다중 선택");
+                row.Name = "Node_" + n.Id;
+                row.Background = Brush(n.Id == Session.NodeId ? Active : selected ? "#26405B" : SurfaceColor);
                 row.Padding = new Thickness(3, 0, 6, 0);
                 row.HorizontalContentAlignment = HorizontalAlignment.Stretch;
                 string color = hidden ? "#778190" : selected ? Accent : Ink;
-                row.Content = Line("19,*,Auto", Label(icon, selected ? Accent : Quiet), Label(n.Name, color),
+                row.Content = Line("19,*,Auto", Label(icon, guide?.Color ?? (selected ? Accent : Quiet)), Label(n.Name, color),
                     Label(tracks > 0 ? tracks.ToString() : "", Quiet, 11));
                 var fold = SwitchIcon(Session.Collapsed, n.Id, "M5 4 L15 10 L5 16 Z", "M4 5 L10 15 L16 5 Z", "하위 노드 접기 / 펼치기", Refresh);
                 fold.IsVisible = tree.Contains(n.Id);
@@ -92,7 +102,7 @@ internal sealed partial class MainWindow
                 var eye = SwitchIcon(Session.Hidden, n.Id,
                     "M1 1 L3 0 L20 18 L18 20 Z M1 10 Q5 3 10 3 Q16 3 20 10 L18 11 Q14 5 10 5 Q6 5 3 11 Z",
                     "M0 10 Q10 -4 20 10 Q10 24 0 10 Z M3 10 Q10 0 17 10 Q10 20 3 10 Z M7 10 A3 3 0 1 0 13 10 A3 3 0 1 0 7 10",
-                    "편집기에서만 하위 노드까지 숨기기 / 표시", Refresh);
+                    "표시 그룹 단위로 편집기에서 숨기기 / 표시", Refresh);
                 var locked = SwitchIcon(Session.Locked, n.Id,
                     "M3 8 H5 V5 A5 5 0 0 1 15 5 V8 H17 V20 H3 Z M7 8 H13 V5 A3 3 0 0 0 7 5 Z",
                     "M3 8 H13 V5 A3 3 0 0 0 7 5 H5 A5 5 0 0 1 15 5 V8 H17 V20 H3 Z M5 10 H15 V18 H5 Z",
@@ -101,6 +111,6 @@ internal sealed partial class MainWindow
                 if (!Session.Collapsed.Contains(n.Id)) Tree(n.Id, depth + 1);
             }
         }
-        Tree(null, 0);
+        Tree("", 0);
     }
 }

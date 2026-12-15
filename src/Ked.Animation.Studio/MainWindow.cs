@@ -65,6 +65,7 @@ internal sealed partial class MainWindow : Window
             "와이프 키와 같은 시각의 covered, release를 함께 이동합니다.");
         graph = Btn("곡선", () => { timeline.Graph = true; Refresh(); });
         sheet = Btn("키 시트", () => { timeline.Graph = false; Refresh(); });
+        tween = new(this) { Name = "Tween", Focusable = true, ClipToBounds = true };
         Content = Workspace();
         SizeChanged += (_, _) => time.IsVisible = Bounds.Width >= 1250;
         AddHandler(KeyDownEvent, Shortcut, Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -109,8 +110,10 @@ internal sealed partial class MainWindow : Window
     {
         var duplicate = Session.Selected;
         var id = Guid.NewGuid().ToString("N");
-        Session.Edit(d =>
+        Session.EditScene((d, data) =>
         {
+            data.Links[id] = data.Links[duplicate.Id];
+            if (data.Guides.TryGetValue(duplicate.Id, out var guide)) data.Guides[id] = guide;
             var copy = AnimationDocument.Load(d.Save());
             var n = copy.Nodes.Single(n => n.Id == duplicate.Id);
             n.Name += " 복사본";
@@ -155,7 +158,7 @@ internal sealed partial class MainWindow : Window
         Refresh();
     }
 
-    private void Keyframe() => Change(() => Session.PutKey(Session.Property));
+    private void Keyframe() => Change(Session.PutSelection);
 
     public void Refresh()
     {
@@ -179,6 +182,8 @@ internal sealed partial class MainWindow : Window
         var s = Session;
         time.Text = $"{s.Time:0.000} s";
         target.Text = s.Selected.Name + "    /    " + Motion.Labels[s.Property];
+        scope.Text = $"{s.SelectedIds.Count}개 선택    ·    " + (s.Channels.Count > 1 ? $"{s.Channels.Count}개 채널" : Motion.Labels[s.Property]);
+        ToolTip.SetTip(scope, string.Join(", ", s.ActiveChannels.Select(p => Motion.Labels[p])));
         play.Content = s.Player.Playing ? "Ⅱ  정지" : "▶  재생";
         alert.Text = s.Warning ?? "";
         alert.IsVisible = s.Warning != null;
@@ -254,9 +259,9 @@ internal sealed partial class MainWindow : Window
     private void Shortcut(object? sender, KeyEventArgs e)
     {
         if (e.Handled || FocusManager?.GetFocusedElement() is ComboBox { IsDropDownOpen: true }) return;
-        if (stage.Busy || timeline.Busy)
+        if (stage.Busy || timeline.Busy || tween.Busy)
         {
-            if (e.Key == Key.Escape) { stage.Cancel(); timeline.Cancel(); Refresh(); Notify("드래그를 취소했습니다."); }
+            if (e.Key == Key.Escape) { stage.Cancel(); timeline.Cancel(); tween.Cancel(); Refresh(); Notify("드래그를 취소했습니다."); }
             e.Handled = true;
             return;
         }

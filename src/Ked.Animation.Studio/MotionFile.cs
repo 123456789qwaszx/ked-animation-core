@@ -57,21 +57,22 @@ internal sealed class PictureBank : IDisposable
 internal static class MotionFile
 {
     private sealed record ImageEntry(string id, byte[] png);
-    private sealed record Project(string format, JsonElement project, ImageEntry[] images);
+    private sealed record Project(string format, JsonElement project, ImageEntry[] images, StudioData? studio = null);
     private static ImageEntry[] Entries(AnimationDocument d, PictureBank bank) =>
         PictureBank.Used(d).Select(id => new ImageEntry(id, bank[id].Png)).ToArray();
 
-    public static byte[] Save(AnimationDocument d, PictureBank bank)
+    public static byte[] Save(AnimationDocument d, PictureBank bank, StudioData? data = null)
     {
         Motion.Validate(d);
         using var json = JsonDocument.Parse(d.Save());
-        return JsonSerializer.SerializeToUtf8Bytes(new Project("ked-motion-project/1", json.RootElement, Entries(d, bank)));
+        data?.Validate(d, d.Compile());
+        return JsonSerializer.SerializeToUtf8Bytes(new Project(data == null ? "ked-motion-project/1" : "ked-motion-project/2", json.RootElement, Entries(d, bank), data));
     }
 
-    public static (AnimationDocument Document, PictureBank Pictures) Read(byte[] bytes)
+    public static (AnimationDocument Document, PictureBank Pictures, StudioData Data) Read(byte[] bytes)
     {
         var file = JsonSerializer.Deserialize<Project>(bytes);
-        if (file?.format != "ked-motion-project/1" || file.images == null)
+        if (file?.images == null || file.format is not ("ked-motion-project/1" or "ked-motion-project/2") || (file.format == "ked-motion-project/2") != (file.studio != null))
             throw new InvalidDataException("편집용 .kedmotion 파일을 선택하세요.");
         var d = AnimationDocument.Load(file.project.GetRawText());
         Motion.Validate(d);
@@ -83,19 +84,26 @@ internal static class MotionFile
                 if (!required.Remove(entry.id) || entry.id != bank.Add(entry.png))
                     throw new InvalidDataException("이미지 식별자가 일치하지 않습니다.");
             if (required.Count != 0) throw new InvalidDataException("누락된 이미지가 있습니다.");
-            return (d, bank);
+            var data = file.studio ?? StudioData.Import(d);
+            data.Validate(d, d.Compile());
+            return (d, bank, data);
         }
         catch { bank.Dispose(); throw; }
     }
 
     // Unity's JsonUtility reads public fields. Keep the core JSON opaque to that serializer.
-    public static byte[] Export(AnimationDocument d, PictureBank bank)
+    public static byte[] Export(AnimationDocument d, PictureBank bank, StudioData? data = null)
     {
         Motion.Validate(d);
+        var asset = d.Compile();
+        data?.Validate(d, asset);
+        var animation = AnimationJson.Serialize(asset);
+        if (data != null && d.Nodes.Any(n => data.Links[n.Id] != new Links(n.ParentId ?? "", n.ParentId ?? "")))
+            return JsonSerializer.SerializeToUtf8Bytes(new { format = "ked-motion/2", animation, images = Entries(d, bank), layout = data.RenderLinks(d) }, new JsonSerializerOptions { IncludeFields = true });
         return JsonSerializer.SerializeToUtf8Bytes(new
         {
             format = "ked-motion/1",
-            animation = AnimationJson.Serialize(d.Compile()),
+            animation,
             images = Entries(d, bank)
         });
     }

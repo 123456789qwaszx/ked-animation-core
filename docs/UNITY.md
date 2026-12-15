@@ -1,12 +1,18 @@
-# KED Animation Unity 0.3.1
+# KED Animation Unity 0.3.2
 
 Unity 6000.3.16f1, URP 17.3, UGUI 2.0을 사용한 연출 재생 프로젝트다. 코어는 .NET Standard 2.1을 유지한다. 데모만 Input System 1.19.0을 사용한다.
 
 ## Motion Studio에서 내보낸 파일
 
-KedMotionSource는 .motion.json의 ked-motion/1 묶음을 읽는다. 1600 × 900 기준 Canvas 아래 새 빈 RectTransform에 컴포넌트를 추가한다. Motion 필드에는 .motion.json을 넣고 와이프를 사용하는 경우 Wipe Shader에 패키지의 KedWipe.shader를 지정한다. 자동으로 함께 붙는 KedAnimationPlayer의 Animation Json은 비워 둔다. 이 컴포넌트는 별도 슬롯 지정 없이 번들에 포함된 PNG로 텍스처와 스프라이트를 만든다.
+KedMotionSource는 .motion.json의 ked-motion/1과 ked-motion/2 묶음을 읽는다. 1600 × 900 기준 Canvas 아래 새 빈 RectTransform에 컴포넌트를 추가한다. Motion 필드에는 .motion.json을 넣고 와이프를 사용하는 경우 Wipe Shader에 패키지의 KedWipe.shader를 지정한다. 자동으로 함께 붙는 KedAnimationPlayer의 Animation Json은 비워 둔다. 이 컴포넌트는 별도 슬롯 지정 없이 번들에 포함된 PNG로 텍스처와 스프라이트를 만든다.
 
 동적으로 바꾸려면 `source.Load(json, wipeShader, play: true)`를 호출한다. 교체 성공 후 이전 번들의 리소스를 해제한다. 실패 시 이전 플레이어와 그림을 유지한다. 호스트가 스프라이트를 직접 관리하는 기존 경로에는 KedAnimationPlayer.Load를 사용한다. 두 형식의 JSON을 구분한다. 소스가 없는 실행 프로젝트의 코드 경로에는 저작 라이브러리가 필요 없다.
+
+### 독립 표시 관계
+
+Studio의 GoldenHour-Rig.motion.json으로 검증한다. ked-motion/2의 layout 배열은 모든 노드의 node, group, clip ID를 한 번씩 담는다. group과 clip의 빈 문자열은 각각 장면 최상위와 클리핑 없음이다. 코어가 변환을 평가한 뒤 Studio와 같은 SceneLayout이 그리기 순서, 그룹 불투명도와 사각 마스크 교집합을 계산한다. 그룹·클리핑의 순환과 알 수 없는 ID는 거부한다.
+
+각 표시 항목은 자체 RectMask2D 아래에 변환 조상의 로컬 TRS를 재현한다. 깊은 계층일수록 RectTransform 수가 늘어난다. GetNode(id)는 표시 노드를 돌려준다. 원본 부모를 찾을 때는 Unity의 transform.parent 대신 리그 데이터를, 월드 행렬을 읽을 때는 player.Frame[id].World를 사용한다. 기존 ked-motion/1은 원래 Unity 계층을 유지한다.
 
 ## 1. 장면 실행
 
@@ -68,7 +74,7 @@ player.Tick(deltaSeconds);
 | size.x / size.y | Canvas 크기다. 생략하면 Sprite의 rect 크기를 따른다. 단색과 마스크 그룹은 크기를 직접 지정한다. |
 | color.r / g / b / a | Image의 색과 알파다. 기본값은 각 1이다. 알파는 WorldOpacity와 곱한다. |
 | drawOrder | 형제끼리 작은 값부터 그린다. 동률은 리그의 노드 순서를 유지한다. 서로 다른 부모를 넘는 정렬은 부모 그룹에서 제어한다. |
-| mask | 0.5 이상이면 해당 노드의 RectMask2D가 자식을 잘라낸다. 화면 축에 맞춘 직사각형 마스크로 사용한다. |
+| mask | 0.5 이상이면 ked-motion/1은 자식을, ked-motion/2는 해당 클리핑 원본을 연결한 대상을 자른다. 화면 축에 맞춘 직사각형 마스크로 사용한다. |
 | shader.wipe 등 | MaterialSlot의 Node, Material 원본, Floats의 채널명과 셰이더 프로퍼티명을 연결한다. 예제는 shader.wipe를 _Wipe에 연결한다. |
 
 SpriteSlot은 이미지 키에 쓰인 모든 ID를 포함해야 한다. 런타임은 스프라이트 ID를 파일 경로나 Resources 경로로 직접 해석하지 않는다. 모션 외부의 이미지 로드, 관리와 해제는 호스트 책임이다. 실제 렌더링에 필요한 셰이더 채널 매핑은 Visuals에서 지정한다. 데모는 별도 그림 파일 없이 시작할 수 있도록 DemoArt에서 텍스처를 생성한다.

@@ -1,16 +1,18 @@
 using Ked.Animation.Authoring;
 using Ked.Animation.Core;
+using Ked.Animation.Presentation;
 
 namespace Ked.Animation.Studio;
 
 internal sealed partial class Session : IDisposable
 {
-    private sealed record Cursor(string Node, string Channel, double Time, string[] Keys);
-
-    private readonly EditHistory history;
-    private readonly List<Cursor> past = [], future = [];
-    private string saved;
-    private string committed;
+    private sealed record Cursor(string[] Nodes, string Channel, string[] Channels, double Time, string[] Keys);
+    private sealed record Snapshot(string Animation, string Studio);
+    private sealed record Revision(Snapshot State, Cursor Cursor);
+    private readonly List<Revision> past = [], future = [];
+    private Snapshot saved, committed;
+    public StudioData Data { get; private set; }
+    public SceneLayout Layout { get; private set; }
     private TimelinePlayer player;
     private TimelinePlayer? preview;
     private AnimationDocument? draft;
@@ -34,8 +36,8 @@ internal sealed partial class Session : IDisposable
     public double Time => player.Time;
     public double Duration => player.Duration;
     public double Snap(double time) => Math.Clamp(Math.Round(time * Fps) / Fps, 0, Duration);
-    public bool CanUndo => history.CanUndo;
-    public bool CanRedo => history.CanRedo;
+    public bool CanUndo => past.Count > 0;
+    public bool CanRedo => future.Count > 0;
     public bool Keyed => Motion.Keys(Track).Any(k => Motion.Same(k.Time, Time));
     public EditableKey? Key => Track?.Curve?.Keys.Find(k => Selection.Contains(k.Id));
     public double In { get; private set; }
@@ -44,16 +46,18 @@ internal sealed partial class Session : IDisposable
     public bool ReadOnly => Locked.Contains(NodeId);
     public bool Previewing => preview != null;
 
-    public Session(AnimationDocument document, PictureBank pictures, string? path = null)
+    public Session(AnimationDocument document, PictureBank pictures, string? path = null, StudioData? data = null)
     {
         Motion.Validate(document);
-        history = new(document);
-        Document = history.Read();
+        Document = AnimationDocument.Load(document.Save());
+        Data = data ?? StudioData.Import(Document);
         Pictures = pictures;
         Path = path;
-        saved = committed = Document.Save();
+        saved = committed = new(Document.Save(), Data.Save());
         NodeId = Document.Nodes[0].Id;
         player = new TimelinePlayer(Document.Compile(preview: true));
+        SelectedIds.Add(NodeId);
+        Layout = Data.Validate(Document, player.Asset);
         AutoKey = Document.Clips[0].Tracks.Count > 0;
         Out = Duration;
         Warning = WipeCheck.Inspect(Document);
@@ -72,11 +76,9 @@ internal sealed partial class Session : IDisposable
         if (ReadOnly) throw new InvalidOperationException("잠긴 노드입니다. 계층에서 잠금을 해제하세요.");
     }
 
-    public void Select(string id)
+    public void RequireAllWritable()
     {
-        if (NodeId != id) Selection.Clear();
-        NodeId = id;
-        if (!Selected.Rest.ContainsKey(Property)) Property = "position.x";
+        if (SelectedIds.Any(Locked.Contains)) throw new InvalidOperationException("선택한 노드 중 잠긴 노드가 있습니다.");
     }
 
     public void Seek(double time)
@@ -87,61 +89,76 @@ internal sealed partial class Session : IDisposable
     }
 
     public float Number(string property) => Player.Frame.Pose[new ChannelId(NodeId, property)].Number;
-    public float Original(string property) => player.Frame.Pose[new ChannelId(NodeId, property)].Number;
+    public float Original(string property) => Original(NodeId, property);
+    public float Original(string id, string property) => player.Frame.Pose[new ChannelId(id, property)].Number;
     public string Sprite => Player.Frame.Pose[new ChannelId(NodeId, "sprite")].Token;
 
     public void Save(string path)
     {
-        MotionFile.Write(path, MotionFile.Save(Document, Pictures));
+        MotionFile.Write(path, MotionFile.Save(Document, Pictures, Data));
         Path = path;
         saved = committed;
     }
 
-    private Cursor Capture() => new(NodeId, Property, Time, [.. Selection]);
+    private Cursor Capture() => new([.. SelectedIds], Property, [.. Channels], Time, [.. Selection]);
 
-    public void Edit(Action<AnimationDocument> change)
+    public void Edit(Action<AnimationDocument> change) => EditScene((d, _) => change(d));
+
+    // The two documents must cross the same undo boundary, even for metadata-only edits.
+    public void EditScene(Action<AnimationDocument, StudioData> change)
     {
         CancelPreview();
-        var before = Capture();
-        history.Commit(d =>
-        {
-            change(d);
-            Motion.Validate(d);
-            var test = new TimelinePlayer(d.Compile(preview: true));
-            test.Seek(Time);
-        });
-        var next = history.Read();
-        if (next.Save() == committed) return;
+        var cursor = Capture();
+        var next = AnimationDocument.Load(committed.Animation);
+        var meta = StudioData.Parse(committed.Studio);
+        change(next, meta);
+        meta.Sync(next);
+        Motion.Validate(next);
+        var nextPlayer = new TimelinePlayer(next.Compile(preview: true));
+        nextPlayer.Seek(Time);
+        var layout = meta.Validate(next, nextPlayer.Asset);
+        var snapshot = new Snapshot(next.Save(), meta.Save());
+        if (snapshot == committed) return;
         if (past.Count == 100) past.RemoveAt(0);
-        past.Add(before);
+        past.Add(new(committed, cursor));
         future.Clear();
-        Reload(next, before);
+        Reload(snapshot, cursor, next, meta, nextPlayer, layout);
     }
 
     public void Undo(bool redo = false)
     {
         CancelPreview();
-        if (redo ? !history.Redo() : !history.Undo()) return;
         var from = redo ? future : past;
-        (redo ? past : future).Add(Capture());
-        var cursor = from[^1];
+        if (from.Count == 0) return;
+        var entry = from[^1];
+        var next = AnimationDocument.Load(entry.State.Animation);
+        var meta = StudioData.Parse(entry.State.Studio);
+        var nextPlayer = new TimelinePlayer(next.Compile(preview: true));
+        nextPlayer.Seek(entry.Cursor.Time);
+        var layout = meta.Validate(next, nextPlayer.Asset);
+        (redo ? past : future).Add(new(committed, Capture()));
         from.RemoveAt(from.Count - 1);
-        Reload(history.Read(), cursor);
+        Reload(entry.State, entry.Cursor, next, meta, nextPlayer, layout);
     }
 
-    private void Reload(AnimationDocument next, Cursor cursor)
+    private void Reload(Snapshot state, Cursor cursor, AnimationDocument next, StudioData meta, TimelinePlayer nextPlayer, SceneLayout layout)
     {
         bool full = Out == Duration;
         Document = next;
-        committed = Document.Save();
-        player = new TimelinePlayer(Document.Compile(preview: true));
+        Data = meta;
+        Layout = layout;
+        committed = state;
+        player = nextPlayer;
         if (full || Out > Duration) Out = Duration;
         if (In >= Out) In = 0;
-        player.Seek(cursor.Time);
-        Property = cursor.Channel;
-        Select(Document.Nodes.Any(n => n.Id == cursor.Node) ? cursor.Node : Document.Nodes[0].Id);
-        Selection.Clear();
-        Selection.UnionWith(Keys().Select(k => k.Id).Intersect(cursor.Keys));
+        SelectedIds.Clear();
+        SelectedIds.AddRange(cursor.Nodes.Where(meta.Links.ContainsKey));
+        if (SelectedIds.Count == 0) SelectedIds.Add(next.Nodes[0].Id);
+        NodeId = SelectedIds[^1];
+        Property = Selected.Rest.ContainsKey(cursor.Channel) ? cursor.Channel : "position.x";
+        Channels.Clear();
+        Channels.UnionWith(cursor.Channels.Where(Selected.Rest.ContainsKey));
+        SelectKeys(Keys().Select(k => k.Id).Intersect(cursor.Keys));
         Warning = WipeCheck.Inspect(Document);
     }
 
@@ -151,7 +168,7 @@ internal sealed partial class Session : IDisposable
         CancelPreview();
         RequireWritable();
         player.Pause();
-        var copy = KeyEdits.Draft(Document, NodeId);
+        var copy = KeyEdits.Draft(Document, SelectedIds);
         change(copy);
         var sample = new TimelinePlayer(copy.Compile(preview: true));
         sample.Seek(Time);
@@ -174,67 +191,94 @@ internal sealed partial class Session : IDisposable
 
     public void Set(string property, PropertyValue value)
     {
+        if (Multi && value.Number is { } number)
+        {
+            RequireAllWritable();
+            Edit(d =>
+            {
+                foreach (string id in SelectedIds)
+                    ApplyValues(d, id, new Dictionary<string, float> { { property, number } });
+            });
+            ActivateProperty(property);
+            Selection.Clear();
+            return;
+        }
         RequireWritable();
         if (!AutoKey && Document.Track(NodeId, property) != null) throw Animated();
         Edit(d =>
         {
-            if (AutoKey) GuardAdjacentPoses(d, property);
+            if (AutoKey) GuardAdjacentPoses(d, NodeId, property);
             Motion.Set(d, NodeId, property, Time, value, AutoKey);
         });
-        Property = property;
+        ActivateProperty(property);
         Selection.Clear();
     }
 
     private static InvalidOperationException Animated() =>
         new("키가 있는 속성입니다. ‘포즈 키’를 켜고 수정하세요. 기본 배치는 변경되지 않았습니다.");
 
-    public void Transform(AnimationDocument d, IReadOnlyDictionary<string, float> values)
+    public void Transform(AnimationDocument d, IReadOnlyDictionary<string, float> values) => ApplyValues(d, NodeId, values);
+
+    internal void ApplyValues(AnimationDocument d, string id, IReadOnlyDictionary<string, float> values, bool key = false)
     {
-        RequireWritable();
-        var changes = values.Where(pair => pair.Value != Original(pair.Key)).ToArray();
-        if (!AutoKey && changes.Any(pair => d.Track(NodeId, pair.Key) != null)) throw Animated();
-        foreach (var (key, number) in changes)
+        if (Locked.Contains(id)) throw new InvalidOperationException("잠긴 노드입니다.");
+        var n = Document.Nodes.Single(n => n.Id == id);
+        bool record = key || AutoKey;
+        foreach (var (property, value) in values)
         {
-            if (AutoKey) GuardAdjacentPoses(d, key);
-            Motion.Set(d, NodeId, key, Time, number, AutoKey);
+            if (!n.Rest.ContainsKey(property)) throw new InvalidOperationException(n.Name + "에 해당 속성이 없습니다.");
+            if (!key && value == Original(id, property)) continue;
+            if (!record && d.Track(id, property) != null) throw Animated();
+            if (record) GuardAdjacentPoses(d, id, property);
+            Motion.Set(d, id, property, Time, value, record);
         }
     }
 
     // A new axis in an existing vector should not move already authored neighbouring poses.
-    private void GuardAdjacentPoses(AnimationDocument draftDocument, string channel)
+    private void GuardAdjacentPoses(AnimationDocument draftDocument, string id, string channel)
     {
-        if (Document.Track(NodeId, channel) != null || !channel.Contains('.')) return;
+        if (Document.Track(id, channel) != null || !channel.Contains('.')) return;
         string family = channel[..(channel.LastIndexOf('.') + 1)];
-        var siblings = Keys().Where(k => k.Property.StartsWith(family, StringComparison.Ordinal)).ToArray();
+        var siblings = Keys().Where(k => k.Node == id && k.Property.StartsWith(family, StringComparison.Ordinal)).ToArray();
         var before = siblings.Where(k => k.Time < Time).OrderByDescending(k => k.Time).FirstOrDefault();
         var after = siblings.Where(k => k.Time > Time).OrderBy(k => k.Time).FirstOrDefault();
         foreach (var neighbour in new[] { before, after })
             if (neighbour.Property != null && !Motion.Same(neighbour.Time, Time))
-                Motion.Set(draftDocument, NodeId, channel, neighbour.Time, Selected.Rest[channel], true);
+                Motion.Set(draftDocument, id, channel, neighbour.Time, Document.Nodes.Single(n => n.Id == id).Rest[channel], true);
     }
 
     public void Translate(float x, float y) => Edit(d => Transform(d, new Dictionary<string, float>
     { ["position.x"] = x, ["position.y"] = y }));
 
+    public void PutSelection() => PutKeys(ActiveChannels.ToArray());
     public void PutKey(string property)
     {
-        RequireWritable();
-        Property = property;
-        if (!Keyed)
+        ActivateProperty(property);
+        PutKeys([property]);
+    }
+
+    private void PutKeys(string[] properties)
+    {
+        RequireAllWritable();
+        Edit(d =>
         {
-            Edit(d =>
-            {
-                if (Track?.Curve is { } curve && Time > curve.Keys.Min(k => k.Input) && Time < curve.Keys.Max(k => k.Input))
-                    d.Track(NodeId, property)!.Curve!.InsertPreserving(Time);
-                else
+            foreach (var id in SelectedIds)
+                foreach (string property in properties)
                 {
-                    PropertyValue value = property == "sprite" ? new() { Token = Sprite } : new() { Number = Number(property) };
-                    Motion.Set(d, NodeId, property, Time, value, true);
+                    if (!d.Nodes.Single(n => n.Id == id).Rest.ContainsKey(property))
+                        throw new InvalidOperationException("선택한 대상에 없는 속성입니다.");
+                    var track = d.Track(id, property);
+                    if (Motion.Keys(track).Any(k => Motion.Same(k.Time, Time))) continue;
+                    if (track?.Curve is { } c && Time > c.Keys.Min(k => k.Input) && Time < c.Keys.Max(k => k.Input))
+                        c.InsertPreserving(Time);
+                    else
+                    {
+                        PropertyValue value = property == "sprite" ? new() { Token = player.Frame.Pose[new(id, property)].Token } : new() { Number = Original(id, property) };
+                        Motion.Set(d, id, property, Time, value, true);
+                    }
                 }
-            });
-        }
-        Selection.Clear();
-        Selection.Add(Motion.Keys(Track).Single(k => Motion.Same(k.Time, Time)).Id);
+        });
+        SelectKeys(Keys().Where(k => properties.Contains(k.Property) && Motion.Same(k.Time, Time)).Select(k => k.Id));
     }
 
     public void Dispose() => Pictures.Dispose();

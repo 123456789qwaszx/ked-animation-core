@@ -5,7 +5,7 @@ namespace Ked.Animation.Studio;
 
 internal static class Demo
 {
-    public static Session Create()
+    public static Session Create(bool rig = false)
     {
         var d = Motion.New();
         var pictures = new PictureBank();
@@ -62,7 +62,30 @@ internal static class Demo
         Curve(wipe, "shader.wipe", (0, 0), (88, 0), (103, 1), (111, 1), (120, 0));
         d.Clips[0].Markers.Add(new() { Time = d.Seconds(103), Name = "covered" });
         d.Clips[0].Markers.Add(new() { Time = d.Seconds(111), Name = "release" });
-        var session = new Session(d, pictures) { Property = "position.y" };
+        var data = StudioData.Import(d);
+        if (rig)
+        {
+            // Insert a neutral offset control while retaining the fox's original draw group.
+            var control = Motion.Node("여우 컨트롤");
+            control.ParentId = card.Id;
+            control.Rest["pivot.x"] = 510;
+            control.Rest["pivot.y"] = -205;
+            var point = Motion.Node("목표점");
+            point.Rest["position.x"] = 186;
+            point.Rest["position.y"] = 90;
+            d.Nodes.Add(control);
+            d.Nodes.Add(point);
+            cat.ParentId = control.Id;
+            scene.ParentId = card.Id;
+            scene.Rest["position.y"] = 42;
+            data.Sync(d);
+            data.Guides.Add(control.Id, new(Symbol.Circle, 82, "#6ED7FF"));
+            data.Guides.Add(point.Id, new(Symbol.Cross, 18, "#FFC366"));
+            data.Sets.Add(new("여우 반동", [cat.Id], ["position.y", "rotation.z", "scale.x", "scale.y"]));
+            data.Sets.Add(new("창과 풍경", [frame.Id, scene.Id], ["position.x", "position.y"]));
+            data.Sets.Add(new("목표에 맞추기", [cat.Id, point.Id], ["position.x", "position.y"]));
+        }
+        var session = new Session(d, pictures, data: data) { Property = "position.y" };
         session.Select(cat.Id);
         session.Seek(d.Seconds(24));
         return session;

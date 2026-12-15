@@ -1,7 +1,6 @@
 using System.Numerics;
 using Avalonia;
-using Avalonia.Input;
-using Ked.Animation.Authoring;
+using Ked.Animation.Presentation;
 using SkiaSharp;
 
 namespace Ked.Animation.Studio;
@@ -51,67 +50,87 @@ internal sealed partial class Stage(MainWindow host) : Surface(host)
 
         c.Save();
         c.ClipRect(stage);
-        var children = S.Display.Nodes.ToLookup(n => n.ParentId);
+        var layers = S.Layout.Evaluate(S.Player.Frame);
+        bool Visible(SceneLayout.Layer layer)
+        {
+            for (SceneLayout.Layer? p = layer; p != null; p = p.Group)
+                if (S.Hidden.Contains(p.Id)) return false;
+            return true;
+        }
+        var nodes = S.Display.Nodes.ToDictionary(n => n.Id);
         SKMatrix? selected = null;
         SKRect parentClip = stage;
         handles.Clear();
         var bounds = SKRect.Empty;
-        void Draw(string? parent, SKRect clip)
+        foreach (var layer in layers)
         {
-            foreach (var n in children[parent].OrderBy(n => Value(n.Id, "drawOrder")))
+            if (!Visible(layer)) continue;
+            var n = nodes[layer.Id];
+            var clip = layer.Clip is ClipBounds r ? SKRect.Intersect(stage, new SKRect(r.Left, -r.Top, r.Right, -r.Bottom)) : stage;
+            var state = S.Player.Frame[n.Id];
+            var m = Project(state.World);
+            float w = Math.Max(0, Value(n.Id, "size.x")), h = Math.Max(0, Value(n.Id, "size.y"));
+            var rect = new SKRect(-w / 2, -h / 2, w / 2, h / 2);
+            if (n.Id == S.NodeId) { selected = m; bounds = rect; parentClip = clip; }
+            float alpha = layer.Alpha * Math.Clamp(Value(n.Id, "color.a", 1), 0, 1);
+            float wipe = Math.Clamp(Value(n.Id, "shader.wipe", 1), 0, 1);
+            if (w > 0 && h > 0 && alpha > 0 && wipe > 0 && S.Player.Frame.Pose.TryGet(new(n.Id, "sprite"), out var sprite)
+                && sprite.Token.Length != 0 && m.TryInvert(out var inv))
             {
-                if (S.Hidden.Contains(n.Id)) continue;
-                var state = S.Player.Frame[n.Id];
-                var m = Project(state.World);
-                float w = Math.Max(0, Value(n.Id, "size.x")), h = Math.Max(0, Value(n.Id, "size.y"));
-                var rect = new SKRect(-w / 2, -h / 2, w / 2, h / 2);
-                if (n.Id == S.NodeId) { selected = m; bounds = rect; parentClip = clip; }
-                float alpha = state.WorldOpacity * Math.Clamp(Value(n.Id, "color.a", 1), 0, 1);
-                float wipe = Math.Clamp(Value(n.Id, "shader.wipe", 1), 0, 1);
-                if (w > 0 && h > 0 && alpha > 0 && wipe > 0 && S.Player.Frame.Pose.TryGet(new(n.Id, "sprite"), out var sprite)
-                    && sprite.Token.Length != 0 && m.TryInvert(out var inv))
+                var bitmap = sprite.Token == Motion.Solid ? null : S.Pictures[sprite.Token].Bitmap;
+                if (!S.Locked.Contains(n.Id)) hits.Add(new(n.Id, inv, rect, clip, bitmap, wipe));
+                c.Save();
+                c.ClipRect(clip);
+                c.Concat(in m);
+                if (wipe < 1)
                 {
-                    var bitmap = sprite.Token == Motion.Solid ? null : S.Pictures[sprite.Token].Bitmap;
-                    if (!S.Locked.Contains(n.Id)) hits.Add(new(n.Id, inv, rect, clip, bitmap, wipe));
-                    c.Save();
-                    c.ClipRect(clip);
-                    c.Concat(in m);
-                    if (wipe < 1)
-                    {
-                        using var path = Wipe(rect, wipe);
-                        c.ClipPath(path, SKClipOperation.Intersect, true);
-                    }
-                    byte Channel(string k) => (byte)Math.Round(255 * Math.Clamp(Value(n.Id, k, 1), 0, 1));
-                    var color = new SKColor(Channel("color.r"), Channel("color.g"), Channel("color.b"), (byte)(alpha * 255));
-                    using var fill = new SKPaint { Color = color, IsAntialias = true };
-                    if (bitmap == null) c.DrawRect(rect, fill);
-                    else
-                    {
-                        using var tint = SKColorFilter.CreateBlendMode(color.WithAlpha(255), SKBlendMode.Modulate);
-                        fill.ColorFilter = tint;
-                        using var image = SKImage.FromBitmap(bitmap);
-                        c.DrawImage(image, rect, new SKSamplingOptions(SKFilterMode.Linear), fill);
-                    }
-                    if (wipe < 1)
-                    {
-                        c.ClipRect(rect);
-                        using var edge = Wipe(rect, wipe - .025f / 1.09f);
-                        c.ClipPath(edge, SKClipOperation.Difference, true);
-                        fill.ColorFilter = null;
-                        fill.Color = new SKColor(255, 163, 54, color.Alpha);
-                        c.DrawRect(rect, fill);
-                    }
-                    c.Restore();
+                    using var path = Wipe(rect, wipe);
+                    c.ClipPath(path, SKClipOperation.Intersect, true);
                 }
-                var childClip = Value(n.Id, "mask") >= .5f ? SKRect.Intersect(clip, m.MapRect(rect)) : clip;
-                Draw(n.Id, childClip);
+                byte Channel(string k) => (byte)Math.Round(255 * Math.Clamp(Value(n.Id, k, 1), 0, 1));
+                var color = new SKColor(Channel("color.r"), Channel("color.g"), Channel("color.b"), (byte)(alpha * 255));
+                using var fill = new SKPaint { Color = color, IsAntialias = true };
+                if (bitmap == null) c.DrawRect(rect, fill);
+                else
+                {
+                    using var tint = SKColorFilter.CreateBlendMode(color.WithAlpha(255), SKBlendMode.Modulate);
+                    fill.ColorFilter = tint;
+                    using var image = SKImage.FromBitmap(bitmap);
+                    c.DrawImage(image, rect, new SKSamplingOptions(SKFilterMode.Linear), fill);
+                }
+                if (wipe < 1)
+                {
+                    c.ClipRect(rect);
+                    using var edge = Wipe(rect, wipe - .025f / 1.09f);
+                    c.ClipPath(edge, SKClipOperation.Difference, true);
+                    fill.ColorFilter = null;
+                    fill.Color = new SKColor(255, 163, 54, color.Alpha);
+                    c.DrawRect(rect, fill);
+                }
+                c.Restore();
             }
         }
-        Draw(null, stage);
         c.Restore();
-        if (S.Player.Playing || selected is not { } matrix) return;
+        controlHits.Clear();
+        if (S.Player.Playing) return;
+        if (Guides)
+            foreach (var layer in layers)
+            {
+                if (!Visible(layer)) continue;
+                if (S.Data.Guides.TryGetValue(layer.Id, out var guide)) DrawControl(c, layer.Id, guide, nodes[layer.Id].Name);
+                else if (S.Includes(layer.Id) && layer.Id != S.NodeId)
+                {
+                    float w = Value(layer.Id, "size.x"), h = Value(layer.Id, "size.y");
+                    using var edge = new SKPaint { Color = SKColor.Parse("#8AB7FF"), Style = SKPaintStyle.Stroke, StrokeWidth = 1.4f / scale, IsAntialias = true };
+                    using var outline = new SKPath();
+                    outline.AddRect(SKRect.Create(-w / 2, -h / 2, w, h));
+                    outline.Transform(Project(S.Player.Frame[layer.Id].World));
+                    c.DrawPath(outline, edge);
+                }
+            }
+        if (selected is not { } matrix) return;
         if (Ghosts || Trail) DrawReference(c, parentClip);
-        if (Guides) DrawHandles(c, matrix, bounds, parentClip, stage);
+        if (Guides && !S.Data.Guides.ContainsKey(S.NodeId)) DrawHandles(c, matrix, bounds, parentClip, stage);
     }
 
     private static SKPath Wipe(SKRect r, float coverage)
