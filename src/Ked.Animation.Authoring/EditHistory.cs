@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Ked.Animation.Authoring;
 
 /// <summary>One transaction per completed gesture. Mutating a rejected draft never invalidates the last preview.</summary>
@@ -21,7 +23,15 @@ public sealed class EditHistory
     public void Commit(Action<AnimationDocument> edit)
     {
         var draft = Read();
+        var locked = draft.Layers.Where(l => l.Locked)
+            .ToDictionary(l => l.Id, l => JsonSerializer.Serialize(l.Placements, AnimationDocument.Json));
         edit(draft);
+        foreach (var pair in locked)
+        {
+            var layer = draft.Layers.FirstOrDefault(l => l.Id == pair.Key);
+            if (layer == null || JsonSerializer.Serialize(layer.Placements, AnimationDocument.Json) != pair.Value)
+                throw new InvalidOperationException($"Unlock layer {pair.Key} before changing its placements.");
+        }
         var next = draft.Save();
         if (next == snapshots[position]) return;
         snapshots.RemoveRange(position + 1, snapshots.Count - position - 1);

@@ -21,7 +21,18 @@ namespace Ked.Animation.Core
             {
                 int end = start + 1;
                 while (end < hits.Count && Check.Compare(hits[start].Time, hits[end].Time) == 0) end++;
-                if (end - start > 1) hits.Sort(start, end - start, BySequence);
+                if (end - start > 1)
+                {
+                    // A consumer advancing from hit to hit must never step back inside a simultaneous group.
+                    double canonical = hits[forward ? start : end - 1].Time;
+                    hits.Sort(start, end - start, BySequence);
+                    for (int i = start; i < end; i++)
+                    {
+                        var hit = hits[i];
+                        if (hit.Time != canonical)
+                            hits[i] = new MarkerHit(hit.Marker, canonical, hit.Reverse, hit.LayerIndex, hit.InstanceIndex, hit.Sequence);
+                    }
+                }
                 start = end;
             }
         }

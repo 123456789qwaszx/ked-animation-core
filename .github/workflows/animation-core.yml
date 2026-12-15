@@ -23,8 +23,11 @@ jobs:
       - run: dotnet restore Ked.Animation.slnx
       - run: dotnet test Ked.Animation.slnx --configuration Release --no-restore
       - run: dotnet pack src/Ked.Animation.Core --configuration Release --no-build --output artifacts
+      - run: dotnet pack src/Ked.Animation.Authoring --configuration Release --no-build --output artifacts
+      - run: dotnet restore tests/Ked.Animation.PackageSmoke --source ./artifacts
+      - run: dotnet run --project tests/Ked.Animation.PackageSmoke --no-restore --configuration Release -- samples/effects.project.json
       - uses: actions/upload-artifact@v4
         with:
-          name: Ked.Animation.Core
+          name: Ked.Animation.0.2.0
           path: artifacts/*.nupkg
           if-no-files-found: error

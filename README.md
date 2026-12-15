@@ -1,13 +1,14 @@
-# KED Animation Core
+# KED Animation Core 0.2.0
 
 독립적인 C# 애니메이션 평가 라이브러리. 클립 한 벌을 여러 대상에 재사용하고, 타임라인에서 임의 시각으로 이동해도 같은 입력에 같은 포즈를 얻도록 설계했다. Unity 프로젝트의 `Assets` 밖에 두었다.
 
 - **런타임** — .NET Standard 2.1, C# 8, 외부 NuGet 의존성 없음. 호스트가 시간과 실제 대상 쓰기를 담당한다.
+- **저작 라이브러리** — .NET 10용 Ked.Animation.Authoring은 편집 문서, 공유 모션과 복제, Undo/Redo, 곡선 편집을 제공한다. 코어에서 저작 라이브러리를 참조하지 않는다.
 - **편집 모델** — 축별 키와 독립 접선, 이산 속성, Quaternion, 사용자 속성, 비파괴 레이어와 마스크를 지원한다.
 - **리그** — 부모와 자식, 피벗, 3D 변환, 불투명도, 드리븐 키, 스칼라 제약, 절차적 사인파를 지원한다.
-- **교환 형식** — `ked-animation/1`. [예제](samples/effects.json)에서 팝업, 이모지, 전환 클립을 조합한다.
+- **저장 형식** — [편집 원본](samples/effects.project.json)은 `ked-animation-project/1`, 배포용 타임라인은 `ked-animation/2`를 사용한다. [기존 실행 예제](samples/effects.json)의 `ked-animation/1`도 지원한다.
 
-[구현 계획과 도구 경계](docs/PLAN.md) · [평가 및 파일 계약](docs/CONTRACT.md) · [자동 검증](tests/Ked.Animation.Core.Tests)
+[저작 및 변환 가이드](docs/AUTHORING.md) · [구현 계획과 도구 경계](docs/PLAN.md) · [평가 및 파일 계약](docs/CONTRACT.md) · [자동 검증](tests/Ked.Animation.Core.Tests)
 
 ## 빌드
 
@@ -17,9 +18,33 @@
 dotnet restore Ked.Animation.slnx
 dotnet test Ked.Animation.slnx --configuration Release --no-restore
 dotnet pack src/Ked.Animation.Core --configuration Release --no-build --output artifacts
+dotnet pack src/Ked.Animation.Authoring --configuration Release --no-build --output artifacts
+dotnet restore tests/Ked.Animation.PackageSmoke --source ./artifacts
+dotnet run --project tests/Ked.Animation.PackageSmoke --configuration Release --no-restore -- samples/effects.project.json
 ```
 
-생성된 `Ked.Animation.Core.0.1.0.nupkg`을 로컬 패키지 원본에서 참조하거나 `src/Ked.Animation.Core/Ked.Animation.Core.csproj`를 직접 참조할 수 있다.
+실행 환경은 `Ked.Animation.Core.0.2.0.nupkg`만 필요하다. .NET 10 저작 도구는 두 패키지를 같은 로컬 원본에 두고 `Ked.Animation.Authoring.0.2.0.nupkg`을 참조한다. 마지막 두 줄은 소스 참조 없이 패키지를 설치해 미리보기와 재로딩한 배포 데이터를 73프레임 동안 대조한다.
+
+## 원본 하나를 두 그림에 배치하기
+
+```csharp
+using System;
+using System.IO;
+using Ked.Animation.Authoring;
+using Ked.Animation.Core;
+
+var document = AnimationDocument.Load(File.ReadAllText("samples/effects.project.json"));
+var preview = document.Compile(preview: true);
+var result = preview.Rig.CreateFrame();
+preview.Evaluate(0.12, result);
+Console.WriteLine(result.Pose[new ChannelId("popup", "scale.x")].Number); // 1.08
+Console.WriteLine(result.Pose[new ChannelId("cut", "scale.x")].Number);   // 약 1.88
+
+var editableJson = document.Save();
+var runtimeJson = AnimationJson.Serialize(document.Compile());
+```
+
+팝업과 컷인은 같은 PopIn을 참조한다. 컷인만 별도로 편집하려면 `document.MakeIndependent("b")`로 그 배치의 복사본을 만든다. 변경 후 다시 컴파일하면 새 미리보기가 나온다. 기존 프레임은 기존 리그 전용이므로 새 리그에서는 CreateFrame을 다시 호출한다.
 
 ## 타임라인 미리보기
 

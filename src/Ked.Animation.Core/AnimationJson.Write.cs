@@ -30,7 +30,11 @@ namespace Ked.Animation.Core
                 Layers = asset.IsLegacy ? asset.Layers.Select(WriteLayer).ToArray() : null,
                 Timeline = asset.IsLegacy ? null : asset.Timeline.Layers.Select(l => new LaneData
                 {
-                    Name = l.Name, Weight = l.Weight, Mute = l.Mute, Solo = l.Solo, Crossfade = l.Crossfade,
+                    Name = l.Name,
+                    Weight = l.Weight,
+                    Mute = l.Mute,
+                    Solo = l.Solo,
+                    Crossfade = l.Crossfade,
                     Instances = l.Instances.Select(WriteLayer).ToArray()
                 }).ToArray()
             };

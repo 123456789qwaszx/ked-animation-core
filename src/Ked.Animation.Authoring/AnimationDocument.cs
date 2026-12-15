@@ -14,7 +14,7 @@ public sealed class AnimationDocument
     public List<ClipDocument> Clips { get; set; } = [];
     public List<LayerDocument> Layers { get; set; } = [];
 
-    private static readonly JsonSerializerOptions Json = new()
+    internal static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
@@ -41,7 +41,10 @@ public sealed class AnimationDocument
                 foreach (var key in rule.Mapping.Keys) yield return key;
         }
         foreach (var clip in Clips)
+        {
+            if (clip == null) throw new ArgumentException("Null clip.");
             foreach (var item in clip.Items()) yield return item;
+        }
         foreach (var layer in Layers)
         {
             yield return layer;
@@ -61,8 +64,12 @@ public sealed class AnimationDocument
         if (FramesPerSecond <= 0) throw new ArgumentException("FPS must be positive.");
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in Items())
+        {
             if (item == null || string.IsNullOrWhiteSpace(item.Id) || !ids.Add(item.Id))
                 throw new ArgumentException($"Missing or duplicate item ID {item?.Id}");
+            if (item is PlacementDocument p && p.Mask?.Any(c => c == null) == true)
+                throw new ArgumentException($"Null mask channel on {item.Id}");
+        }
         var rest = new Pose();
         foreach (var node in Nodes)
             foreach (var pair in node.Rest)
@@ -75,9 +82,27 @@ public sealed class AnimationDocument
         return AnimationAsset.FromTimeline(rig, clips.Values, new AnimationTimeline(layers));
     }
 
+    private void ValidateForEditing()
+    {
+        // An empty canvas is a valid first undo point. It has no executable rig yet.
+        if (Format == CurrentFormat && FramesPerSecond > 0 && Nodes.Count == 0 && Rules.Count == 0
+            && Clips.Count == 0 && Layers.All(l => l != null && l.Placements.Count == 0))
+        {
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var layer in Layers)
+            {
+                if (string.IsNullOrWhiteSpace(layer.Id) || !ids.Add(layer.Id))
+                    throw new ArgumentException("Missing or duplicate layer ID.");
+                _ = new TimelineLayer(layer.Name, [], layer.Weight, layer.Mute, layer.Solo, layer.Crossfade);
+            }
+            return;
+        }
+        Compile();
+    }
+
     public string Save()
     {
-        Compile();
+        ValidateForEditing();
         return JsonSerializer.Serialize(this, Json);
     }
 
@@ -87,7 +112,7 @@ public sealed class AnimationDocument
         {
             var project = JsonSerializer.Deserialize<AnimationDocument>(json, Json)
                 ?? throw new FormatException("Empty project.");
-            project.Compile();
+            project.ValidateForEditing();
             return project;
         }
         catch (Exception e) when (e is JsonException or ArgumentException or ArithmeticException)

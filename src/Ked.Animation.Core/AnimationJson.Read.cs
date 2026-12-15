@@ -46,7 +46,7 @@ namespace Ked.Animation.Core
                 return new AnimationAsset(rig, clips, Items(data.Layers).Select(l => ReadLayer(l, index)));
             }
             catch (Exception e) when (e is ArgumentException || e is SerializationException ||
-                e is XmlException || e is OverflowException)
+                e is XmlException || e is ArithmeticException)
             {
                 throw new FormatException("Invalid animation asset. " + e.Message, e);
             }

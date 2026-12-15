@@ -27,13 +27,6 @@ public sealed class EditableKey : DocumentItem
         if (side == Handle.In) InWeight = weight;
         else OutWeight = weight;
     }
-
-    public void Unify(Handle master)
-    {
-        Linked = true;
-        if (master == Handle.In) { OutSlope = InSlope; OutMode = InMode; }
-        else { InSlope = OutSlope; InMode = OutMode; }
-    }
 }
 
 public sealed partial class CurveDocument
@@ -41,6 +34,16 @@ public sealed partial class CurveDocument
     public InfinityMode Before { get; set; }
     public InfinityMode After { get; set; }
     public List<EditableKey> Keys { get; set; } = [];
+
+    public void Unify(string keyId, Handle master)
+    {
+        if (!Enum.IsDefined(master)) throw new ArgumentException("Unknown handle.");
+        var key = Keys.Single(k => k.Id == keyId);
+        var solved = Build().Keys.Single(k => k.Input == key.Input);
+        key.Linked = true;
+        key.SetHandle(master, master == Handle.In ? solved.InSlope : solved.OutSlope,
+            master == Handle.In ? solved.InWeight : solved.OutWeight);
+    }
 
     public FloatCurve Build()
     {

@@ -20,15 +20,15 @@ public class BoundaryTests
         var result = new Pose();
         int errors = 0;
         for (int start = 0; start < 4 * fps; start++)
-        for (int duration = 2; duration <= fps; duration += 2)
-        {
-            var layers = new[] { new AnimationLayer(clip, (double)start / fps, fadeIn: (double)duration / fps) };
-            for (int offset = -1; offset <= 1; offset++)
+            for (int duration = 2; duration <= fps; duration += 2)
             {
-                AnimationMixer.Evaluate(rest, layers, (double)(start + duration / 2 + offset) / fps, result);
-                if (result[Sprite].Token != (offset < 0 ? "old" : "new")) errors++;
+                var layers = new[] { new AnimationLayer(clip, (double)start / fps, fadeIn: (double)duration / fps) };
+                for (int offset = -1; offset <= 1; offset++)
+                {
+                    AnimationMixer.Evaluate(rest, layers, (double)(start + duration / 2 + offset) / fps, result);
+                    if (result[Sprite].Token != (offset < 0 ? "old" : "new")) errors++;
+                }
             }
-        }
         Assert.That(errors, Is.Zero);
     }
 
@@ -101,6 +101,7 @@ public class BoundaryTests
         asset.CollectMarkers(0, .3, hits);
         asset.CollectMarkers(.3, 1, hits);
         asset.CollectMarkers(1, 0, hits);
+        Assert.That(hits.Select(x => x.Time).Distinct().Single(), Is.EqualTo(.3));
         Assert.That(hits.Select(x => x.LayerIndex), Is.EqualTo(new[] { 0, 1, 0, 1 }));
     }
 }

@@ -69,15 +69,16 @@ namespace Ked.Animation.Core
                 Mask = Array.AsReadOnly(ids);
             }
             var destinations = new Dictionary<string, string>(StringComparer.Ordinal);
-            if (targets != null)
+            if (targets != null && targets.Count > 0)
+            {
+                var sources = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var track in clip.Tracks) sources.Add(track.Id.Node);
                 foreach (var pair in targets)
                 {
-                    bool exists = false;
-                    foreach (var track in clip.Tracks)
-                        if (track.Id.Node == pair.Key) { exists = true; break; }
-                    if (!exists) throw new ArgumentException("Unknown source node " + pair.Key);
+                    if (!sources.Contains(pair.Key)) throw new ArgumentException("Unknown source node " + pair.Key);
                     destinations.Add(pair.Key, Check.Name(pair.Value, nameof(targets)));
                 }
+            }
             Targets = new ReadOnlyDictionary<string, string>(destinations);
             var tracks = new List<BoundTrack>();
             var occupied = new HashSet<ChannelId>();
