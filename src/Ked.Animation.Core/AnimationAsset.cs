@@ -29,5 +29,31 @@ namespace Ked.Animation.Core
 
         public void Evaluate(double time, RigFrame output, Pose? controls = null) =>
             Rig.Evaluate(Layers, time, output, controls);
+
+        /// <summary>Append crossed markers in host time, retaining layer index and local direction.</summary>
+        public void CollectMarkers(double from, double to, List<MarkerHit> appendTo)
+        {
+            if (appendTo == null) throw new ArgumentNullException(nameof(appendTo));
+            Check.Finite(from, nameof(from));
+            Check.Finite(to, nameof(to));
+            if (from == to) return;
+            int start = appendTo.Count;
+            try
+            {
+                for (int i = 0; i < Layers.Count; i++)
+                {
+                    var layer = Layers[i];
+                    MarkerTraversal.Collect(layer.Clip, layer.PlaybackMode, from, to, appendTo, layer, i);
+                }
+                int count = appendTo.Count - start;
+                if (count > 1)
+                    appendTo.Sort(start, count, from < to ? MarkerTraversal.Forward : MarkerTraversal.Backward);
+            }
+            catch
+            {
+                appendTo.RemoveRange(start, appendTo.Count - start);
+                throw;
+            }
+        }
     }
 }

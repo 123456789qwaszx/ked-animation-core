@@ -10,11 +10,15 @@ namespace Ked.Animation.Core
         public Marker Marker { get; }
         public double Time { get; }
         public bool Reverse { get; }
-        internal MarkerHit(Marker marker, double time, bool reverse)
+        public int LayerIndex { get; }
+        internal int Sequence { get; }
+        internal MarkerHit(Marker marker, double time, bool reverse, int layerIndex, int sequence)
         {
             Marker = marker;
             Time = time;
             Reverse = reverse;
+            LayerIndex = layerIndex;
+            Sequence = sequence;
         }
     }
 
@@ -65,7 +69,7 @@ namespace Ked.Animation.Core
                 if (next == 0 || next == Clip.Duration) error = 0;
             }
             if (appendTo != null && Clip.Markers.Count > 0 && Time != next)
-                Collect(Time, next, appendTo);
+                MarkerTraversal.Collect(Clip, Mode, Time, next, appendTo);
             Seek(next);
             carry = error;
         }
@@ -78,36 +82,6 @@ namespace Ked.Animation.Core
             if (Check.Compare(phase, leg + 1) == 0) leg++;
             double local = Check.Compare(phase, leg) == 0 ? 0 : Math.Clamp(time - leg * duration, 0, duration);
             return mode == PlaybackMode.PingPong && leg % 2 != 0 ? duration - local : local;
-        }
-
-        private void Collect(double from, double to, List<MarkerHit> output)
-        {
-            bool backwards = to < from;
-            double d = Clip.Duration;
-            double lower = Mode == PlaybackMode.Once ? 0 : Math.Floor(Math.Min(from, to) / d) - 1;
-            double upper = Mode == PlaybackMode.Once ? 0 : Math.Floor(Math.Max(from, to) / d) + 1;
-            // Refuse unbounded event materialization before changing either the clock or the caller's list.
-            if (lower < -9e14 || upper > 9e14 || upper - lower > 1000000 / Clip.Markers.Count + 3)
-                throw new ArgumentOutOfRangeException(nameof(to), "Advance in smaller steps or use Seek.");
-            long first = (long)(backwards ? upper : lower);
-            long last = (long)(backwards ? lower : upper);
-            for (long leg = first; ; leg += backwards ? -1 : 1)
-            {
-                bool reflected = Mode == PlaybackMode.PingPong && leg % 2 != 0;
-                bool reverse = backwards != reflected;
-                for (int n = 0; n < Clip.Markers.Count; n++)
-                {
-                    var marker = Clip.Markers[reverse ? Clip.Markers.Count - 1 - n : n];
-                    double offset = reflected ? d - marker.Time : marker.Time;
-                    // A ping-pong endpoint belongs only to the arriving leg.
-                    if (Mode == PlaybackMode.PingPong && offset == (backwards ? d : 0)) continue;
-                    double hit = leg * d + offset;
-                    int a = Check.Compare(hit, from), b = Check.Compare(hit, to);
-                    if (backwards ? a < 0 && b >= 0 : a > 0 && b <= 0)
-                        output.Add(new MarkerHit(marker, hit, reverse));
-                }
-                if (leg == last) break;
-            }
         }
     }
 }

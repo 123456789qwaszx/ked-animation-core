@@ -19,7 +19,6 @@ public class AssetTests
         var asset = AnimationJson.Deserialize(Sample);
         var frame = asset.Rig.CreateFrame();
         var wipe = new ChannelId("overlay", "shader.wipe");
-        var player = new Playback(asset["Wipe"]);
         var hits = new List<MarkerHit>();
         asset.Evaluate(1.5, frame);
         Near(frame.Pose[wipe].Number, 1);
@@ -30,11 +29,11 @@ public class AssetTests
         Near(frame.Pose[wipe].Number, 0);
         asset.Evaluate(.8, frame);
         Assert.That(frame.Pose[Sprite].Token, Is.EqualTo("웃음"));
-        player.Advance(1, hits);
+        asset.CollectMarkers(0, 2, hits);
         Assert.That(hits.Select(x => x.Marker.Name), Is.EqualTo(new[] { "covered", "release" }));
         foreach (var hit in hits)
         {
-            asset.Evaluate(1 + hit.Time, frame);
+            asset.Evaluate(hit.Time, frame);
             Near(frame.Pose[wipe].Number, 1);
         }
         asset.Evaluate(1.8, frame);
