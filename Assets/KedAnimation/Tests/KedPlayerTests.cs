@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Ked.Animation.Core;
+using Ked.Animation.Presentation;
 using Ked.Animation.Demo;
 using Ked.Animation.Unity;
 using NUnit.Framework;
@@ -66,6 +67,30 @@ namespace Ked.Animation.Unity.Tests
             player.Seek(0);
             Assert.That(player.GetNode("sky").GetComponent<Image>().sprite.name, Is.EqualTo("night"));
             Assert.That(count, Is.Zero);
+        }
+
+        [Test]
+        public void IndependentLayerRetainsItsWorldTransformAndUsesExternalMask()
+        {
+            player.Seek(.5);
+            var before = player.GetNode("mood").position;
+            var asset = AnimationJson.Deserialize(json);
+            var links = new List<VisualLink>();
+            foreach (var n in asset.Rig.Nodes)
+                links.Add(new VisualLink { node = n.Name, group = "", clip = n.Name == "mood" ? "window" : "" });
+            var resources = art.Visuals;
+            resources.Layout = links.ToArray();
+            player.Load(asset, resources);
+            player.Seek(4);
+            player.Seek(.5);
+            var mood = player.GetNode("mood");
+            Assert.That(Vector3.Distance(mood.position, before), Is.LessThan(.001f));
+            var mask = mood.GetComponentInParent<RectMask2D>(true);
+            Assert.That(mask.enabled, Is.True);
+            Assert.That(player.GetNode("ticket").GetComponentInParent<RectMask2D>(true).enabled, Is.False);
+            resources.Layout[0].group = resources.Layout[0].node;
+            Assert.Throws<ArgumentException>(() => player.Load(asset, resources));
+            Assert.That(player.GetNode("mood"), Is.SameAs(mood));
         }
 
         [Test]

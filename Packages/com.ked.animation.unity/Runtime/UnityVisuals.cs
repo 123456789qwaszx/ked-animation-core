@@ -1,4 +1,5 @@
 using System;
+using Ked.Animation.Presentation;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -30,6 +31,7 @@ namespace Ked.Animation.Unity
     [Serializable]
     public sealed class UnityVisuals
     {
+        [NonSerialized] public VisualLink[] Layout;
         public SpriteSlot[] Sprites = Array.Empty<SpriteSlot>();
         public MaterialSlot[] Materials = Array.Empty<MaterialSlot>();
 

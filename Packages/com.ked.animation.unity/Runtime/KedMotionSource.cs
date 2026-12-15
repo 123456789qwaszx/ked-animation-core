@@ -1,4 +1,5 @@
 using System;
+using Ked.Animation.Presentation;
 using System.Collections.Generic;
 using Ked.Animation.Core;
 using UnityEngine;
@@ -27,6 +28,7 @@ namespace Ked.Animation.Unity
             public string format = "";
             public string animation = "";
             public Picture[] images = null;
+            public VisualLink[] layout = null;
         }
 
         private KedAnimationPlayer player;
@@ -41,8 +43,9 @@ namespace Ked.Animation.Unity
         public void Load(string json, Shader shader = null, bool play = true)
         {
             var file = JsonUtility.FromJson<Bundle>(json);
-            if (file == null || file.format != "ked-motion/1" || file.images == null)
-                throw new FormatException("Expected a Motion Studio export (ked-motion/1).");
+            if (file == null || file.images == null ||
+                (file.format != "ked-motion/1" && (file.format != "ked-motion/2" || file.layout == null)))
+                throw new FormatException("Expected a Motion Studio export (ked-motion/1 or ked-motion/2).");
 
             var asset = AnimationJson.Deserialize(file.animation);
             var next = new List<Object>();
@@ -81,7 +84,7 @@ namespace Ked.Animation.Unity
                     });
                 }
                 player = GetComponent<KedAnimationPlayer>();
-                player.Load(asset, new UnityVisuals { Sprites = sprites.ToArray(), Materials = materials.ToArray() }, play);
+                player.Load(asset, new UnityVisuals { Layout = file.format == "ked-motion/2" ? file.layout : null, Sprites = sprites.ToArray(), Materials = materials.ToArray() }, play);
             }
             catch
             {

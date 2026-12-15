@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Ked.Animation.Core;
+using Ked.Animation.Presentation;
 using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
@@ -18,6 +19,8 @@ namespace Ked.Animation.Unity
         private readonly List<Material> owned = new List<Material>();
         private readonly Dictionary<string, Sprite> sprites;
         private static readonly Comparison<NodeView> DrawOrder = Compare;
+        private readonly SceneLayout layout;
+        private readonly Dictionary<string, DisplayBranch> branches = new Dictionary<string, DisplayBranch>();
         private bool disposed;
 
         public UnityRigView(RectTransform mount, TimelinePlayer clock, UnityVisuals resources)
@@ -32,6 +35,7 @@ namespace Ked.Animation.Unity
             var asset = clock.Asset;
             var rest = asset.Rig.RestPose();
             ValidateSprites(asset, rest);
+            if (resources.Layout != null) layout = new SceneLayout(asset.Rig.Nodes, resources.Layout);
             root = CreateRect("KED Animation", mount);
             root.gameObject.SetActive(false);
             try
@@ -40,11 +44,18 @@ namespace Ked.Animation.Unity
                 foreach (var node in asset.Rig.Nodes)
                 {
                     var parent = node.Parent == null ? root : index[node.Parent].Rect;
+                    if (layout != null)
+                    {
+                        var branch = new DisplayBranch(root, node, asset.Rig.Nodes);
+                        branches.Add(node.Name, branch);
+                        parent = branch.Mount;
+                    }
                     var rect = CreateRect(node.Name, parent);
                     materials.Remove(node.Name, out var slot);
-                    var view = new NodeView(rect, node.Name, nodes.Count, rest, slot, owned);
+                    var view = new NodeView(rect, node.Name, nodes.Count, rest, slot, owned, layout == null);
                     nodes.Add(view);
                     index.Add(node.Name, view);
+                    if (layout != null) continue;
                     if (!parents.TryGetValue(parent, out var group))
                     {
                         group = new List<NodeView>();
@@ -97,6 +108,16 @@ namespace Ked.Animation.Unity
 
         public void Apply(RigFrame frame)
         {
+            if (layout != null)
+            {
+                int position = 0;
+                foreach (var layer in layout.Evaluate(frame))
+                {
+                    branches[layer.Id].Apply(frame,layer.Clip,position++);
+                    index[layer.Id].Apply(frame,sprites,layer.Alpha);
+                }
+                return;
+            }
             bool reorder = false;
             foreach (var view in nodes) reorder |= view.Apply(frame, sprites);
             if (!reorder) return;
@@ -135,6 +156,65 @@ namespace Ked.Animation.Unity
             else Object.DestroyImmediate(item);
         }
 
+        // The clip and draw position belong to a separate branch. Copying local TRS avoids
+        // decomposing a sheared or mirrored world matrix when display and rig parents differ.
+        private sealed class DisplayBranch
+        {
+            private readonly RectTransform slot, origin;
+            private readonly RectMask2D mask;
+            private readonly List<(string id,RectTransform rect)> path = new List<(string,RectTransform)>();
+            public RectTransform Mount { get; }
+
+            public DisplayBranch(RectTransform root,RigNode node,IReadOnlyList<RigNode> nodes)
+            {
+                slot=CreateRect("Layer",root);
+                mask=slot.gameObject.AddComponent<RectMask2D>();
+                origin=CreateRect("Origin",slot);
+                var ids=new Stack<string>();
+                var parent=node.Parent;
+                for (int i=nodes.Count-1;i>=0 && parent!=null;i--)
+                    if(nodes[i].Name==parent)
+                    {
+                        ids.Push(parent);
+                        parent=nodes[i].Parent;
+                    }
+                var mount=origin;
+                foreach(var id in ids)
+                {
+                    mount=CreateRect(id,mount);
+                    path.Add((id,mount));
+                }
+                Mount=mount;
+            }
+
+            public void Apply(RigFrame frame,ClipBounds? bounds,int position)
+            {
+                if(slot.GetSiblingIndex()!=position)slot.SetSiblingIndex(position);
+                mask.enabled=bounds.HasValue;
+                if(bounds is ClipBounds b)
+                {
+                    bool visible=b.Left<b.Right && b.Bottom<b.Top;
+                    if(slot.gameObject.activeSelf!=visible)slot.gameObject.SetActive(visible);
+                    var offset=new Vector2((b.Left+b.Right)*.5f,(b.Bottom+b.Top)*.5f);
+                    slot.sizeDelta=new Vector2(Mathf.Max(0,b.Right-b.Left),Mathf.Max(0,b.Top-b.Bottom));
+                    slot.anchoredPosition=offset;
+                    origin.anchoredPosition=-offset;
+                }
+                else if(!slot.gameObject.activeSelf)slot.gameObject.SetActive(true);
+                foreach(var item in path) ApplyTransform(item.rect,frame[item.id]);
+            }
+        }
+
+        private static void ApplyTransform(RectTransform rect,NodeTransform transform)
+        {
+            var p = transform.Local.Translation;
+            var q = transform.LocalRotation;
+            var s = transform.LocalScale;
+            rect.anchoredPosition3D = new Vector3(p.X,p.Y,p.Z);
+            rect.localRotation = new Quaternion(q.X,q.Y,q.Z,q.W);
+            rect.localScale = new Vector3(s.X,s.Y,s.Z);
+        }
+
         private sealed class NodeView
         {
             private readonly string name;
@@ -147,7 +227,7 @@ namespace Ked.Animation.Unity
             public int Ordinal { get; }
             public float Order { get; private set; } = float.NaN;
 
-            public NodeView(RectTransform rect, string name, int ordinal, Pose rest, MaterialSlot slot, List<Material> owned)
+            public NodeView(RectTransform rect, string name, int ordinal, Pose rest, MaterialSlot slot, List<Material> owned, bool inheritedMask)
             {
                 Rect = rect;
                 Ordinal = ordinal;
@@ -157,7 +237,7 @@ namespace Ked.Animation.Unity
                     if (rest.TryGet(new ChannelId(name, property), out var v) && v.Kind != ValueKind.Number)
                         throw new ArgumentException("Expected a number on " + name + "." + property);
 
-                if (rest.TryGet(new ChannelId(name, "mask"), out _))
+                if (inheritedMask && rest.TryGet(new ChannelId(name, "mask"), out _))
                     mask = rect.gameObject.AddComponent<RectMask2D>();
                 if (rest.TryGet(new ChannelId(name, "sprite"), out _))
                 {
@@ -186,17 +266,12 @@ namespace Ked.Animation.Unity
             private float Read(Pose pose, string key, float fallback) =>
                 pose.TryGet(new ChannelId(name, key), out var value) ? value.Number : fallback;
 
-            public bool Apply(RigFrame frame, Dictionary<string, Sprite> sprites)
+            public bool Apply(RigFrame frame, Dictionary<string, Sprite> sprites, float? alpha = null)
             {
                 var pose = frame.Pose;
                 var transform = frame[name];
                 // The pivot offset is already included in the matrix translation. Applying it twice drifts.
-                var p = transform.Local.Translation;
-                var q = transform.LocalRotation;
-                var s = transform.LocalScale;
-                Rect.anchoredPosition3D = new Vector3(p.X, p.Y, p.Z);
-                Rect.localRotation = new Quaternion(q.X, q.Y, q.Z, q.W);
-                Rect.localScale = new Vector3(s.X, s.Y, s.Z);
+                ApplyTransform(Rect,transform);
                 if (mask != null) mask.enabled = Read(pose, "mask", 0) >= .5f;
                 var size = Vector2.zero;
                 if (image != null)
@@ -210,7 +285,7 @@ namespace Ked.Animation.Unity
                     }
                     if (image.sprite != null) size = image.sprite.rect.size;
                     image.color = new Color(Read(pose, "color.r", 1), Read(pose, "color.g", 1),
-                        Read(pose, "color.b", 1), Mathf.Clamp01(Read(pose, "color.a", 1)) * transform.WorldOpacity);
+                        Read(pose, "color.b", 1), Mathf.Clamp01(Read(pose, "color.a", 1)) * (alpha ?? transform.WorldOpacity));
                     foreach (var binding in floats)
                         material.SetFloat(binding.property, pose[binding.channel].Number);
                 }
