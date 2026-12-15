@@ -101,7 +101,10 @@ internal sealed partial class MainWindow
         };
         combo.SelectionChanged += (_, _) =>
         {
-            if (combo.SelectedIndex >= 0 && combo.SelectedIndex != selected) change(combo.SelectedIndex);
+            int next = combo.SelectedIndex;
+            if (next < 0 || next == selected) return;
+            selected = next;
+            change(next);
         };
         return combo;
     }

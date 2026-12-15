@@ -8,7 +8,7 @@ namespace Ked.Animation.Studio;
 internal enum Symbol { Cross, Circle, Box, Arrow }
 internal sealed record Guide(Symbol Shape, int Size, string Color, bool ShowName = true);
 internal sealed record Links(string Group, string Clip);
-internal sealed record SelectionSet(string Name, string[] Nodes, string[] Channels);
+internal sealed record SelectionSet(string Name, string[] Nodes, string[] Channels, string? ActiveChannel = null);
 
 // Separate from the portable animation document. IDs, never display names, identify references.
 internal sealed class StudioData
@@ -61,7 +61,8 @@ internal sealed class StudioData
             if (set == null || string.IsNullOrWhiteSpace(set.Name) || !names.Add(set.Name) ||
                set.Nodes is not { Length: > 0 } || set.Nodes.Distinct().Count() != set.Nodes.Length ||
                set.Nodes.Any(id => !Links.ContainsKey(id)) || set.Channels is not { Length: > 0 } ||
-               set.Channels.Any(p => !Motion.Labels.ContainsKey(p)))
+               set.Channels.Any(p => string.IsNullOrEmpty(p) || !Motion.Labels.ContainsKey(p)) ||
+               set.ActiveChannel != null && !set.Channels.Contains(set.ActiveChannel))
                 throw new InvalidDataException("선택 세트의 이름 또는 참조를 확인하세요.");
         return new SceneLayout(asset.Rig.Nodes, RenderLinks(d));
     }
@@ -89,9 +90,9 @@ internal sealed partial class Session
         }
         Selection.Clear();
         NodeId = SelectedIds[^1];
-        if (!Selected.Rest.ContainsKey(Property)) Property = "position.x";
         if (!extend) Channels.Clear();
         Channels.RemoveWhere(p => !Selected.Rest.ContainsKey(p));
+        if (!Selected.Rest.ContainsKey(Property)) Property = Channels.LastOrDefault() ?? "position.x";
     }
 
     public void ActivateProperty(string property)
@@ -116,7 +117,7 @@ internal sealed partial class Session
     {
         name = name.Trim();
         if (name.Length == 0) throw new InvalidOperationException("세트 이름을 입력하세요.");
-        EditScene((_, data) => data.Sets.Add(new(name, [.. SelectedIds], [.. ActiveChannels])));
+        EditScene((_, data) => data.Sets.Add(new(name, [.. SelectedIds], [.. ActiveChannels], Property)));
     }
 
     public void Recall(SelectionSet set)
@@ -125,8 +126,10 @@ internal sealed partial class Session
         SelectedIds.AddRange(set.Nodes);
         NodeId = SelectedIds[^1];
         Channels.Clear();
-        Channels.UnionWith(set.Channels);
-        Property = Channels.LastOrDefault(Selected.Rest.ContainsKey) ?? "position.x";
+        Channels.UnionWith(set.Channels.Where(Selected.Rest.ContainsKey));
+        // Older sets stored the channel list only. Use its order for their previous default.
+        Property = set.ActiveChannel is { } active && Channels.Contains(active)
+            ? active : set.Channels.LastOrDefault(Selected.Rest.ContainsKey) ?? "position.x";
         Selection.Clear();
     }
 

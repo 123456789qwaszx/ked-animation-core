@@ -28,22 +28,43 @@ internal sealed partial class Session
         return Vector2.TransformNormal(delta, inverse);
     }
 
-    public void MoveSelection(AnimationDocument d, Vector2 delta, bool snap)
+    public void MoveSelection(AnimationDocument d, Vector2 delta, bool snap, bool constrainToDrag = false)
     {
         RequireAllWritable();
-        if (snap)
+        if (snap && delta != Vector2.Zero)
         {
-            var point = Pivot(NodeId) + delta;
-            bool Visible(string id)
+            var offset = SnapOffset(Pivot(NodeId) + delta);
+            // The allowed axis is already in world space, even for a rotated parent.
+            if (constrainToDrag)
             {
-                for (var p = id; p != ""; p = Data.Links[p].Group) if (Hidden.Contains(p)) return false;
-                return true;
+                var axis = Vector2.Normalize(delta);
+                offset = axis * Vector2.Dot(offset, axis);
             }
-            var candidates = Data.Guides.Keys.Where(id => !Includes(id) && !HasSelectedParent(id) && Visible(id)).Select(Pivot).ToArray();
-            var target = candidates.Length == 0 ? Vector2.Zero : candidates.MinBy(p => Vector2.DistanceSquared(point, p));
-            delta = (candidates.Length > 0 && Vector2.Distance(point, target) <= 24 ? target : new Vector2(MathF.Round(point.X / 10) * 10, MathF.Round(point.Y / 10) * 10)) - Pivot(NodeId);
+            delta += offset;
         }
         foreach (var id in SelectedIds.Where(id => !HasSelectedParent(id))) Move(d, id, delta);
+    }
+
+    private Vector2 SnapOffset(Vector2 point)
+    {
+        bool Visible(string id)
+        {
+            for (var p = id; p != ""; p = Data.Links[p].Group) if (Hidden.Contains(p)) return false;
+            return true;
+        }
+
+        var target = new Vector2(MathF.Round(point.X / 10) * 10, MathF.Round(point.Y / 10) * 10);
+        float nearest = float.PositiveInfinity;
+        foreach (string id in Data.Guides.Keys)
+        {
+            if (Includes(id) || HasSelectedParent(id) || !Visible(id)) continue;
+            var guide = Pivot(id);
+            float distance = Vector2.DistanceSquared(point, guide);
+            if (distance > 24 * 24 || distance >= nearest) continue;
+            target = guide;
+            nearest = distance;
+        }
+        return target - point;
     }
 
     private void Move(AnimationDocument d, string id, Vector2 delta)

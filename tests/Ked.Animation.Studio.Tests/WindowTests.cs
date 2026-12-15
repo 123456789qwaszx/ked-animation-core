@@ -8,46 +8,100 @@ using NUnit.Framework;
 
 namespace Ked.Animation.Studio.Tests;
 
-[TestFixture, NonParallelizable]
-public sealed class WindowTests
+[TestFixture, NonParallelizable, SingleThreaded]
+public sealed partial class WindowTests
 {
-    [Test]
-    public void EditThroughTheRenderedWindow()
+    [OneTimeSetUp]
+    public void StartAvalonia()
     {
         AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions
         {
             UseHeadlessDrawing = false,
             ShouldRenderOnUIThread = true
         }).SetupWithoutStarting();
-        var window = new MainWindow();
-        window.Show();
-        var s = window.Session;
-        var output = Environment.GetEnvironmentVariable("KED_CAPTURE");
-        Control Find(string name) => window.GetVisualDescendants().OfType<Control>().Single(c => c.Name == name);
-        void Draw(string? name = null)
+    }
+
+    private sealed class Editor : IDisposable
+    {
+        public string? Output { get; } = Environment.GetEnvironmentVariable("KED_CAPTURE");
+        public MainWindow Window { get; } = new();
+        public Session Session => Window.Session;
+
+        public Editor()
+        {
+            Window.Show();
+            Draw();
+        }
+
+        public void Dispose()
+        {
+            while (Session.CanUndo) Session.Undo();
+            Window.Close();
+        }
+
+        public void Draw(string? name = null)
         {
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-            using var frame = window.CaptureRenderedFrame();
+            using var frame = Window.CaptureRenderedFrame();
             Assert.That(frame, Is.Not.Null);
-            if (name != null && output != null) frame!.Save(Path.Combine(output, name + ".png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+            if (name != null && Output != null)
+                frame!.Save(Path.Combine(Output, name + ".png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
         }
-        void Drag(Point a, Point b)
+
+        public T Find<T>(string name) where T : Control =>
+            Window.GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
+
+        public ComboBox Choice(string first) =>
+            Window.GetVisualDescendants().OfType<ComboBox>().Single(c => Equals(c.Items[0], first));
+
+        public void Drag(Point from, Point to, RawInputModifiers modifiers = RawInputModifiers.None)
         {
-            window.MouseMove(a);
-            window.MouseDown(a, MouseButton.Left);
-            window.MouseMove(b, RawInputModifiers.LeftMouseButton);
-            window.MouseUp(b, MouseButton.Left);
+            Window.MouseMove(from);
+            Window.MouseDown(from, MouseButton.Left, modifiers);
+            Window.MouseMove(to, RawInputModifiers.LeftMouseButton | modifiers);
+            Window.MouseUp(to, MouseButton.Left, modifiers);
             Draw();
         }
-        void Click(string label)
+
+        public void Click(string label)
         {
-            var button = window.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, label));
-            var p = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
-            Drag(p, p);
+            var button = Window.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, label));
+            var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), Window)!.Value;
+            Drag(point, point);
         }
-        try
+
+        public void CheckTween(double amount, string property, double expected)
         {
+            var strip = Find<TweenStrip>("Tween");
+            var point = strip.TranslatePoint(strip.At(amount), Window)!.Value;
+            Window.MouseMove(point);
+            Window.MouseDown(point, MouseButton.Left, RawInputModifiers.Shift);
+            var preview = Session.Number(property);
+            Window.MouseUp(point, MouseButton.Left, RawInputModifiers.Shift);
+            Draw();
+            Assert.That(Session.Number(property), Is.EqualTo(expected).Within(.001), "committed");
+            Assert.That(preview, Is.EqualTo(expected).Within(.001), "preview");
+            Assert.That(Session.Keys().Count(k => k.Property == property && Motion.Same(k.Time, Session.Time)), Is.EqualTo(1));
+            Session.Undo();
+            Assert.That(Session.Dirty, Is.False);
+            Window.Refresh();
+        }
+    }
+
+    [Test]
+    public void EditThroughTheRenderedWindow()
+    {
+        using (var editor = new Editor())
+        {
+            var window = editor.Window;
+            var s = window.Session;
+            var output = editor.Output;
+            Control Find(string name) => editor.Find<Control>(name);
+            void Draw(string? name = null) => editor.Draw(name);
+            void Drag(Point from, Point to) => editor.Drag(from, to);
+            void Click(string label) => editor.Click(label);
+
             Draw("KED-Motion-Studio");
             var stage = (Stage)Find("Stage");
             var sheet = (Timeline)Find("Timeline");
@@ -283,11 +337,6 @@ public sealed class WindowTests
             Click("전환 추가");
             Assert.That(window.Session.Number("shader.wipe"), Is.EqualTo(1));
             Click("실행 취소");
-        }
-        finally
-        {
-            while (window.Session.CanUndo) window.Session.Undo();
-            window.Close();
         }
     }
 }

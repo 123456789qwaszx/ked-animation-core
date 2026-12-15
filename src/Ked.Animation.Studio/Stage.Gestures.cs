@@ -86,7 +86,7 @@ internal sealed partial class Stage
     private Action<AnimationDocument>? ChangeAt(Point end, KeyModifiers modifiers)
     {
         if (tool == Tool.Pan || ((Vector)(end - start)).Length < 2) return null;
-        bool snap = modifiers.HasFlag(KeyModifiers.Shift);
+        bool shift = modifiers.HasFlag(KeyModifiers.Shift);
         static Vector2 Axis(Vector2 v) => Math.Abs(v.X) > Math.Abs(v.Y) ? new(v.X, 0) : new(0, v.Y);
         Vector2 Plane(Vector d) => new((float)d.X / scale, (float)-d.Y / scale);
         Vector2 Parent(Vector2 d) => Vector2.TransformNormal(d, inverse);
@@ -99,24 +99,22 @@ internal sealed partial class Stage
             if (tool == Tool.Rotate)
             {
                 float angle = MathF.Atan2(a.X * b.Y - a.Y * b.X, Vector2.Dot(a, b)) * 180 / MathF.PI;
-                Add("rotation.z", snap ? MathF.Round(angle / 15) * 15 : angle);
+                Add("rotation.z", shift ? MathF.Round(angle / 15) * 15 : angle);
             }
             else
             {
                 float ratio = b.Length() / a.Length();
-                if (snap) ratio = Math.Max(.1f, MathF.Round(ratio * 10) / 10);
+                if (shift) ratio = Math.Max(.1f, MathF.Round(ratio * 10) / 10);
                 values["scale.x"] = S.Original("scale.x") * ratio;
                 values["scale.y"] = S.Original("scale.y") * ratio;
             }
         }
         else
         {
-            var raw = Plane(end - start);
-            var delta = Parent(snap && !ParentAxes ? Axis(raw) : raw);
-            if (snap && ParentAxes) delta = Axis(delta);
-            var screen = Vector2.TransformNormal(delta, plane);
+            var screen = Plane(end - start);
+            if (shift) screen = ParentAxes ? Vector2.TransformNormal(Axis(Parent(screen)), plane) : Axis(screen);
             if (tool == Tool.Pivot) return d => S.MovePivot(d, S.NodeId, screen);
-            return d => S.MoveSelection(d, screen, SnapEnabled);
+            return d => S.MoveSelection(d, screen, SnapEnabled, constrainToDrag: shift);
         }
         return d =>
         {
