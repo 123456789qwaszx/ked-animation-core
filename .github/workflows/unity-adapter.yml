@@ -25,7 +25,7 @@ jobs:
           cd "$RUNNER_TEMP"
           curl --fail --location --retry 3 -o player.zip 'https://github.com/123456789qwaszx/ked-presentation-runtime/releases/download/v0.6.0/ked-player-v0.6.0-win-x64.zip'
           echo '47de44b96f960fbb8cfd1a5fcebbd9903a56965b0a89c81ee5b4e63230309711  player.zip' | sha256sum -c -
-          unzip -qj player.zip '*/Managed/UnityEngine*.dll' -d unity-refs
+          unzip -qj player.zip '*/Managed/UnityEngine*.dll' '*/Managed/Unity.InputSystem.dll' -d unity-refs
           test -f unity-refs/UnityEngine.UI.dll
       - name: Compile against player APIs (no Unity Editor execution)
         run: dotnet build tests/Ked.Animation.UnityCompile -c Release -p:UnityManaged="$RUNNER_TEMP/unity-refs"
