@@ -1,5 +1,7 @@
 <Solution>
   <Project Path="src/Ked.Animation.Authoring/Ked.Animation.Authoring.csproj" />
   <Project Path="src/Ked.Animation.Core/Ked.Animation.Core.csproj" />
+  <Project Path="src/Ked.Animation.Studio/Ked.Animation.Studio.csproj" />
   <Project Path="tests/Ked.Animation.Core.Tests/Ked.Animation.Core.Tests.csproj" />
+  <Project Path="tests/Ked.Animation.Studio.Tests/Ked.Animation.Studio.Tests.csproj" />
 </Solution>

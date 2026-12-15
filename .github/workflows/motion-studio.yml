@@ -1,0 +1,57 @@
+name: Motion Studio
+on:
+  push:
+    branches: [ main, feat/animation-core ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Verify simulated pointer edits, render the window and export the sample
+        shell: pwsh
+        run: |
+          $env:KED_CAPTURE = (New-Item -ItemType Directory -Force artifacts/examples).FullName
+          dotnet test tests/Ked.Animation.Studio.Tests -c Release
+      - name: Publish standalone Windows x64 application
+        run: dotnet publish src/Ked.Animation.Studio -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o artifacts/studio
+      - name: Check native startup and prepare examples
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $application = Start-Process -FilePath (Resolve-Path artifacts/studio/Ked.Animation.Studio.exe) -PassThru
+          try {
+            for ($i = 0; $i -lt 90; $i++) {
+              Start-Sleep -Milliseconds 500
+              $application.Refresh()
+              if ($application.HasExited) { throw "Studio exited during startup" }
+              if ($application.MainWindowTitle -like "*KED Motion Studio*" -and $application.Responding) { break }
+            }
+            if ($application.MainWindowTitle -notlike "*KED Motion Studio*" -or !$application.Responding) {
+              throw "Studio window did not appear"
+            }
+            Write-Host $application.MainWindowTitle
+            if (!$application.CloseMainWindow() -or !$application.WaitForExit(15000) -or $application.ExitCode -ne 0) {
+              throw "Studio did not close cleanly"
+            }
+          } finally {
+            if (!$application.HasExited) { $application.Kill() }
+          }
+          Copy-Item artifacts/examples/GoldenHour.* artifacts/studio/
+          Copy-Item docs/STUDIO.md artifacts/studio/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KED-Motion-Studio-0.1.0-win-x64
+          path: artifacts/studio/
+          if-no-files-found: error

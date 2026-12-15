@@ -1,0 +1,152 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Platform.Storage;
+using static Ked.Animation.Studio.Ui;
+
+namespace Ked.Animation.Studio;
+
+internal sealed partial class MainWindow
+{
+    private static readonly FilePickerFileType ProjectFile = new("KED Motion") { Patterns = ["*.kedmotion"] };
+    private static readonly FilePickerFileType UnityFile = new("Unity Motion") { Patterns = ["*.json"] };
+    private static readonly FilePickerFileType PictureFile = new("PNG") { Patterns = ["*.png"] };
+    private bool allowClose, confirming;
+
+    private async Task<string?> Pick(FilePickerFileType type)
+    {
+        Session.Player.Pause();
+        Sample();
+        var files = await StorageProvider.OpenFilePickerAsync(new() { FileTypeFilter = [type], AllowMultiple = false });
+        return files.FirstOrDefault()?.TryGetLocalPath();
+    }
+
+    private async Task<string?> Destination(bool export)
+    {
+        var file = await StorageProvider.SaveFilePickerAsync(new()
+        {
+            SuggestedFileName = name + (export ? ".motion.json" : ".kedmotion"),
+            FileTypeChoices = [export ? UnityFile : ProjectFile],
+            DefaultExtension = export ? "json" : "kedmotion",
+            ShowOverwritePrompt = true
+        });
+        var path = file?.TryGetLocalPath();
+        if (path != null && !path.EndsWith(export ? ".json" : ".kedmotion", StringComparison.OrdinalIgnoreCase))
+            throw new IOException(export ? ".json으로 저장하세요." : ".kedmotion으로 저장하세요.");
+        return path;
+    }
+
+    private async Task<bool> Save(bool saveAs = false)
+    {
+        try
+        {
+            Session.Player.Pause();
+            var path = !saveAs && Session.Path != null ? Session.Path : await Destination(false);
+            if (path == null) return false;
+            Session.Save(path);
+            name = Path.GetFileNameWithoutExtension(path);
+            Refresh();
+            Notify("저장 완료   ·   " + path);
+            return true;
+        }
+        catch (Exception ex) { Notify(ex.Message, true); return false; }
+    }
+
+    private async Task Export()
+    {
+        try
+        {
+            Session.Player.Pause();
+            var path = await Destination(true);
+            if (path == null) return;
+            MotionFile.Write(path, MotionFile.Export(Session.Document, Session.Pictures));
+            Notify("Unity 내보내기 완료   ·   " + path);
+        }
+        catch (Exception ex) { Notify(ex.Message, true); }
+    }
+
+    private async Task Open()
+    {
+        try
+        {
+            var path = await Pick(ProjectFile);
+            if (path == null || !await MayLeave()) return;
+            var (d, bank) = MotionFile.Read(File.ReadAllBytes(path));
+            Session next;
+            try { next = new Session(d, bank, path); }
+            catch { bank.Dispose(); throw; }
+            Switch(next, Path.GetFileNameWithoutExtension(path));
+        }
+        catch (Exception ex) { Notify(ex.Message, true); }
+    }
+
+    private async Task Import(bool replace)
+    {
+        try
+        {
+            var path = await Pick(PictureFile);
+            if (path == null) return;
+            if (new FileInfo(path).Length > PictureBank.Limit) throw new IOException("PNG는 64 MB까지 가져올 수 있습니다.");
+            var id = Session.Pictures.Add(File.ReadAllBytes(path));
+            var bitmap = Session.Pictures[id].Bitmap;
+            if (replace) Session.Set("sprite", id);
+            else
+            {
+                float scale = Math.Min(1, Math.Min(1400f / bitmap.Width, 800f / bitmap.Height));
+                Session.Add(Motion.Node(Path.GetFileNameWithoutExtension(path), id, bitmap.Width * scale, bitmap.Height * scale));
+            }
+            Refresh();
+            Notify("그림을 가져왔습니다.   " + Path.GetFileName(path));
+        }
+        catch (Exception ex) { Notify(ex.Message, true); }
+    }
+
+    private async Task Replace(bool example)
+    {
+        if (!await MayLeave()) return;
+        Switch(example ? Demo.Create() : new Session(Motion.New(), new()), example ? "Golden Hour" : "새 모션");
+    }
+
+    private void Switch(Session next, string title)
+    {
+        var previous = Session;
+        Session = next;
+        name = title;
+        stage.Fit();
+        timeline.Fit();
+        timeline.Graph = false;
+        Refresh();
+        previous.Dispose();
+        Notify(title + "   ·   편집 준비 완료");
+    }
+
+    private async Task<bool> MayLeave()
+    {
+        Session.Player.Pause();
+        if (!Session.Dirty) return true;
+        if (confirming) return false;
+        confirming = true;
+        try
+        {
+            var dialog = new Window
+            {
+                Title = "KED Motion Studio", Width = 440, Height = 160, CanResize = false,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner, FontFamily = FontFamily
+            };
+            dialog.Content = Box(Rows("*,52", Label("변경 사항을 저장하시겠습니까?", Ink, 16, true),
+                Across(Btn("저장", () => dialog.Close(1), null, Accent, Deep),
+                    Btn("저장하지 않음", () => dialog.Close(2)), Btn("취소", () => dialog.Close(0)))), SurfaceColor, 24, 16);
+            int answer = await dialog.ShowDialog<int>(this);
+            return answer == 2 || answer == 1 && await Save();
+        }
+        finally { confirming = false; }
+    }
+
+    private async void ClosingWindow(object? sender, WindowClosingEventArgs e)
+    {
+        if (allowClose || !Session.Dirty) return;
+        e.Cancel = true;
+        if (!await MayLeave()) return;
+        allowClose = true;
+        Close();
+    }
+}
