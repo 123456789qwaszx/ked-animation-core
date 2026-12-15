@@ -38,8 +38,15 @@ namespace Ked.Animation.Core
             if (minimum > maximum) throw new ArgumentException("Minimum exceeds maximum.");
         }
 
-        public static RigRule DrivenKey(ChannelId source, ChannelId target, FloatCurve mapping) =>
-            new RigRule(RuleKind.DrivenKey, target, source, mapping ?? throw new ArgumentNullException(nameof(mapping)));
+        public static RigRule DrivenKey(ChannelId source, ChannelId target, FloatCurve mapping)
+        {
+            if (mapping == null) throw new ArgumentNullException(nameof(mapping));
+            // Driver samples are floats. Use their representable thresholds without changing time curves.
+            var keys = Check.Copy(mapping.Keys);
+            for (int i = 0; i < keys.Length; i++)
+                keys[i] = keys[i].At(Check.Single(keys[i].Input));
+            return new RigRule(RuleKind.DrivenKey, target, source, new FloatCurve(keys, mapping.Before, mapping.After));
+        }
 
         public static RigRule Follow(ChannelId source, ChannelId target, double factor = 1, double offset = 0) =>
             new RigRule(RuleKind.Follow, target, source, factor: factor, offset: offset);

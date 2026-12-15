@@ -14,6 +14,13 @@ namespace Ked.Animation.Core
             return Math.Abs(a - b) <= tolerance ? 0 : a.CompareTo(b);
         }
 
+        internal static double SnapEnd(double time, double duration)
+        {
+            if (Compare(time, 0) == 0) return 0;
+            if (Compare(time, duration) == 0) return duration;
+            return time;
+        }
+
         public static string Name(string s, string argument)
         {
             if (string.IsNullOrWhiteSpace(s)) throw new ArgumentException("Expected a nonempty name.", argument);

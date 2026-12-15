@@ -17,6 +17,9 @@ namespace Ked.Animation.Core
         public double InWeight { get; }
         public double OutWeight { get; }
 
+        internal CurveKey At(double input) =>
+            new CurveKey(input, Value, Mode, InSlope, OutSlope, InWeight, OutWeight);
+
         public CurveKey(double input, float value, Interpolation mode = Interpolation.Linear,
             double inSlope = 0, double outSlope = 0, double inWeight = 1d / 3, double outWeight = 1d / 3)
         {

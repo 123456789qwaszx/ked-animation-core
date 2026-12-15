@@ -59,6 +59,23 @@ namespace Ked.Animation.Core
             }
         }
 
+        internal Track SnapEndpoints(double duration)
+        {
+            if (Check.SnapEnd(First, duration) == First && Check.SnapEnd(Last, duration) == Last)
+                return this;
+            if (Curve != null)
+            {
+                var copy = Check.Copy(Curve.Keys);
+                for (int i = 0; i < copy.Length; i++)
+                    copy[i] = copy[i].At(Check.SnapEnd(copy[i].Input, duration));
+                return new Track(Id, new FloatCurve(copy, Curve.Before, Curve.After), Mode);
+            }
+            var values = new ValueKey[keys.Length];
+            for (int i = 0; i < keys.Length; i++)
+                values[i] = new ValueKey(Check.SnapEnd(keys[i].Time, duration), keys[i].Value);
+            return new Track(Id, values, Mode);
+        }
+
         public AnimationValue Evaluate(double time)
         {
             if (Curve != null) return Curve.Evaluate(time);

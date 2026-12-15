@@ -45,9 +45,7 @@ namespace Ked.Animation.Core
                     var layer = Layers[i];
                     MarkerTraversal.Collect(layer.Clip, layer.PlaybackMode, from, to, appendTo, layer, i);
                 }
-                int count = appendTo.Count - start;
-                if (count > 1)
-                    appendTo.Sort(start, count, from < to ? MarkerTraversal.Forward : MarkerTraversal.Backward);
+                MarkerTraversal.Order(appendTo, start, from < to);
             }
             catch
             {

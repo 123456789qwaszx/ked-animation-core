@@ -34,18 +34,23 @@ namespace Ked.Animation.Core
             if (duration <= 0) throw new ArgumentOutOfRangeException(nameof(duration));
             this.tracks = Check.Copy(tracks);
             Tracks = Array.AsReadOnly(this.tracks);
-            foreach (var track in this.tracks)
+            for (int i = 0; i < this.tracks.Length; i++)
             {
+                var track = this.tracks[i]?.SnapEndpoints(duration);
                 if (track == null || track.First < 0 || track.Last > Duration)
                     throw new ArgumentException("Track outside clip " + Name, nameof(tracks));
+                this.tracks[i] = track;
                 if (!byId.TryAdd(track.Id, track))
                     throw new ArgumentException("Duplicate channel " + track.Id);
             }
 
             var ordered = markers == null ? Array.Empty<Marker>() : Check.Copy(markers);
             double last = 0;
-            foreach (var marker in ordered)
+            for (int i = 0; i < ordered.Length; i++)
             {
+                var marker = ordered[i];
+                double time = Check.SnapEnd(marker.Time, duration);
+                if (time != marker.Time) marker = ordered[i] = new Marker(time, marker.Name, marker.Payload);
                 if (marker.Name == null || marker.Time < last || marker.Time > Duration)
                     throw new ArgumentException("Markers must be within the clip and ordered.", nameof(markers));
                 last = marker.Time;

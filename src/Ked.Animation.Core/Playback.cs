@@ -29,7 +29,7 @@ namespace Ked.Animation.Core
         public AnimationClip Clip { get; }
         public PlaybackMode Mode { get; }
         public double Time { get; private set; }
-        public double LocalTime => Map(Time, Clip.Duration, Mode);
+        public double LocalTime => Map(Time, Clip.Duration, Mode, speed < 0);
         public bool Paused { get; set; }
         public double Speed
         {
@@ -74,13 +74,15 @@ namespace Ked.Animation.Core
             carry = error;
         }
 
-        internal static double Map(double time, double duration, PlaybackMode mode)
+        internal static double Map(double time, double duration, PlaybackMode mode, bool reverse)
         {
             if (mode == PlaybackMode.Once) return Math.Clamp(time, 0, duration);
             double phase = Check.Finite(time / duration, nameof(time));
             double leg = Math.Floor(phase);
             if (Check.Compare(phase, leg + 1) == 0) leg++;
             double local = Check.Compare(phase, leg) == 0 ? 0 : Math.Clamp(time - leg * duration, 0, duration);
+            // At an exact seam a reverse loop begins at the last key.
+            if (mode == PlaybackMode.Loop && reverse && local == 0) return duration;
             return mode == PlaybackMode.PingPong && leg % 2 != 0 ? duration - local : local;
         }
     }

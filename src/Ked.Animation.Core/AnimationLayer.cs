@@ -69,9 +69,8 @@ namespace Ked.Animation.Core
             local = 0;
             if (Check.Compare(time, Start) < 0 || (!HoldEnd && Check.Compare(time, Start + Length) > 0)) return 0;
             double elapsed = Check.Compare(time, Start + Length) >= 0 ? Length : Math.Max(0, time - Start);
-            double distance = elapsed * Math.Abs(Speed);
-            local = Playback.Map(distance, Clip.Duration, PlaybackMode);
-            if (Speed < 0) local = Clip.Duration - local;
+            double cursor = (Speed < 0 ? Clip.Duration : 0) + elapsed * Speed;
+            local = Playback.Map(cursor, Clip.Duration, PlaybackMode, Speed < 0);
             double fade = 1;
             if (FadeIn > 0) fade = Math.Min(fade, elapsed / FadeIn);
             if (FadeOut > 0) fade = Math.Min(fade, (Length - elapsed) / FadeOut);

@@ -61,7 +61,7 @@ namespace Ked.Animation.Core
                     output[track.Id] = Check.Single(weight >= 1 ? target : (1 - weight) * a + weight * target);
                     break;
                 case ValueKind.Token:
-                    if (weight >= .5) output[track.Id] = value;
+                    if (Check.Compare(weight, .5) >= 0) output[track.Id] = value;
                     break;
                 case ValueKind.Rotation:
                     var end = mode == MixMode.Add ? current.Rotation * value.Rotation : value.Rotation;

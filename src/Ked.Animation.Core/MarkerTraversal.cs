@@ -8,6 +8,24 @@ namespace Ked.Animation.Core
         public static readonly IComparer<MarkerHit> Forward = Comparer<MarkerHit>.Create((a, b) => Compare(a, b, 1));
         public static readonly IComparer<MarkerHit> Backward = Comparer<MarkerHit>.Create((a, b) => Compare(a, b, -1));
 
+        private static readonly IComparer<MarkerHit> BySequence =
+            Comparer<MarkerHit>.Create((a, b) => a.Sequence.CompareTo(b.Sequence));
+
+        internal static void Order(List<MarkerHit> hits, int start, bool forward)
+        {
+            int count = hits.Count - start;
+            if (count < 2) return;
+            // Approximate comparisons are not transitive. Sort exactly, then group by a fixed anchor.
+            hits.Sort(start, count, forward ? Forward : Backward);
+            while (start < hits.Count)
+            {
+                int end = start + 1;
+                while (end < hits.Count && Check.Compare(hits[start].Time, hits[end].Time) == 0) end++;
+                if (end - start > 1) hits.Sort(start, end - start, BySequence);
+                start = end;
+            }
+        }
+
         private static int Compare(MarkerHit a, MarkerHit b, int direction)
         {
             int order = a.Time.CompareTo(b.Time);
