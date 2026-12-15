@@ -7,7 +7,7 @@ namespace Ked.Animation.Studio;
 // Studio edits whole frames. The exported animation and its two clocks use seconds.
 internal sealed record Shot(string Id, string Name, int Start, int Length, float X, float Y, string? Picture = null,
     string? DetailPicture = null, EffectOverride[]? Effects = null,
-    int TrimIn = 0, int TrimOut = 0, bool Uniform = false, ChannelRef? Cycle = null)
+    int TrimIn = 0, int TrimOut = 0, bool Uniform = false, ChannelRef? Cycle = null, SlotSizing Sizing = SlotSizing.Stretch)
 {
     public const int Entry = 8, Exit = 6, Minimum = Entry + Exit;
     [System.Text.Json.Serialization.JsonIgnore]
@@ -35,7 +35,7 @@ internal sealed record Arrangement(string ClipId, string Slot, Shot[] Shots, str
             throw new InvalidDataException("공유 원본은 진입 8f와 퇴장 6f 사이에 유지 구간이 필요합니다.");
         if (Shots is not { Length: > 0 } || Shots.Any(s => s == null || !Guid.TryParseExact(s.Id, "N", out _) ||
             string.IsNullOrWhiteSpace(s.Name) || !float.IsFinite(s.X) || !float.IsFinite(s.Y) ||
-            s.Start < 0 || s.Length <= 0 || s.TrimIn < 0 || s.TrimOut < 0 ||
+            !Enum.IsDefined(s.Sizing) || s.Start < 0 || s.Length <= 0 || s.TrimIn < 0 || s.TrimOut < 0 ||
             (long)s.Start + s.Length > 3600L * source.FramesPerSecond ||
             (long)s.Length + s.TrimIn + s.TrimOut > 3600L * source.FramesPerSecond ||
             s.Picture is "" || s.DetailPicture is "" || s.DetailPicture != null && DetailSlot == null) || Shots.Select(s => s.Id).Distinct().Count() != Shots.Length)
@@ -66,7 +66,7 @@ internal sealed record ArrangementPreview(AnimationAsset Asset, VisualLink[] Lin
 internal static partial class ArrangementCompiler
 {
     // Keep the editable document on the source clock. Preview and export use this same projection.
-    public static ArrangementPreview Build(AnimationDocument source, StudioData data, Arrangement arrangement)
+    public static ArrangementPreview Build(AnimationDocument source, StudioData data, Arrangement arrangement, PictureBank? pictures = null)
     {
         arrangement.Validate(source);
         var clip = source.Clips.Single();
@@ -94,7 +94,9 @@ internal static partial class ArrangementCompiler
                     Id = id, Name = node.Name, ParentId = node.ParentId == null ? root.Id : shot.Target(node.ParentId),
                     Rest = new(node.Rest)
                 };
-                if (node.Id == arrangement.Slot && shot.Picture != null) target.Rest["sprite"] = shot.Picture;
+                if (node.Id == arrangement.Slot && shot.Picture != null)
+                    target.Rest["sprite"] = shot.Sizing == SlotSizing.Stretch ? shot.Picture :
+                        (pictures ?? throw new InvalidDataException("사진 원본이 필요합니다.")).FramePicture(node, shot, data);
                 if (node.Id == arrangement.DetailSlot && shot.DetailPicture != null) target.Rest["sprite"] = shot.DetailPicture;
                 result.Nodes.Add(target);
                 var link = data.Links[node.Id];

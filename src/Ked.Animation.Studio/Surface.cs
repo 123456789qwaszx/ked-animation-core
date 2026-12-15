@@ -12,6 +12,7 @@ internal abstract class Surface(MainWindow window) : Control
     protected readonly MainWindow Host = window;
     protected Session S => Host.Session;
     private WriteableBitmap? buffer;
+    internal long RenderCount { get; private set; }
 
     public override void Render(DrawingContext context)
     {
@@ -32,6 +33,7 @@ internal abstract class Surface(MainWindow window) : Control
             surface.Canvas.Flush();
         }
         context.DrawImage(buffer, new Rect(Bounds.Size));
+        RenderCount++;
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)

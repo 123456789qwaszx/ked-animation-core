@@ -14,7 +14,8 @@ internal sealed partial class Session : IDisposable
     public StudioData Data { get; private set; }
     public SceneLayout Layout { get; private set; }
     private TimelinePlayer player;
-    private TimelinePlayer? preview;
+    private TimelinePlayer? preview, dragPlayer;
+    private readonly Pose dragPose = new();
     private AnimationDocument? draft;
 
     public string? Path { get; private set; }
@@ -170,6 +171,28 @@ internal sealed partial class Session : IDisposable
         Channels.UnionWith(cursor.Channels.Where(Selected.Rest.ContainsKey));
         SelectKeys(Keys().Select(k => k.Id).Intersect(cursor.Keys));
         Warning = WipeCheck.Inspect(Document);
+    }
+
+    // Transform and tween gestures only change numeric channels at the current time.
+    // Reuse the rig and the unselected tracks. A key drag can change neighbouring times and uses Preview.
+    public void PreviewPose(Action<AnimationDocument> change)
+    {
+        CancelPreview();
+        RequireAllWritable();
+        player.Pause();
+        var copy = KeyEdits.Draft(Document, SelectedIds);
+        change(copy);
+        if (dragPlayer?.Asset != player.Asset) dragPlayer = new TimelinePlayer(player.Asset);
+        dragPose.Clear();
+        foreach (var node in copy.Nodes.Where(n => Includes(n.Id)))
+            foreach (var (property, value) in node.Rest)
+                if (value.Number is { } number) dragPose[new(node.Id, property)] = number;
+        foreach (var track in copy.Clips[0].Tracks)
+            if (track.Curve is { } curve && Includes(track.Channel.Node))
+                dragPose[new(track.Channel.Node, track.Channel.Property)] = curve.Build().Evaluate(Time);
+        dragPlayer.Seek(Time, dragPose);
+        draft = copy;
+        preview = dragPlayer;
     }
 
     // Drafts never enter history. Rebuild from the immutable start of a drag, not the last pointer sample.

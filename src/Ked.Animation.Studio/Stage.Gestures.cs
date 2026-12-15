@@ -138,7 +138,7 @@ internal sealed partial class Stage
         if (pointer != e.Pointer) return;
         var end = e.GetPosition(this);
         if (tool == Tool.Pan) { pan = panStart + (end - start); InvalidateVisual(); }
-        else Host.Preview(ChangeAt(end, e.KeyModifiers));
+        else Host.Preview(ChangeAt(end, e.KeyModifiers), poseOnly: true);
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)

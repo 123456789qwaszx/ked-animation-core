@@ -88,13 +88,19 @@ internal sealed partial class MainWindow
         {
             var path = await Pick(ProjectFile);
             if (path == null || !await MayLeave()) return;
-            var (d, bank, data) = MotionFile.Read(File.ReadAllBytes(path));
-            Session next;
-            try { next = new Session(d, bank, path, data); }
-            catch { bank.Dispose(); throw; }
-            Switch(next, Path.GetFileNameWithoutExtension(path));
+            OpenProject(path);
         }
         catch (Exception ex) { Notify(ex.Message, true); }
+    }
+
+    // Construct the complete replacement first so a corrupt file leaves the working session intact.
+    internal void OpenProject(string path)
+    {
+        var (d, bank, data) = MotionFile.Read(File.ReadAllBytes(path));
+        Session next;
+        try { next = new Session(d, bank, path, data); }
+        catch { bank.Dispose(); throw; }
+        Switch(next, Path.GetFileNameWithoutExtension(path));
     }
 
     private async Task PickSprite(PictureEdit edit = PictureEdit.Shot)
@@ -174,7 +180,7 @@ internal sealed partial class MainWindow
         Switch(example ? Demo.Create(rig) : new Session(Motion.New(), new()), rig ? "Golden Hour Rig" : example ? "Golden Hour" : "새 모션");
     }
 
-    private void Switch(Session next, string title)
+    internal void Switch(Session next, string title)
     {
         var previous = Session;
         Session = next;

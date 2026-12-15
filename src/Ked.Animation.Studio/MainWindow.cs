@@ -141,12 +141,13 @@ internal sealed partial class MainWindow : Window
         ToolTip.SetTip(status, text);
     }
 
-    public void Preview(Action<AnimationDocument>? change)
+    public void Preview(Action<AnimationDocument>? change, bool poseOnly = false)
     {
         try
         {
             if (change == null && !Session.Previewing) return;
             if (change == null) Session.CancelPreview();
+            else if (poseOnly) Session.PreviewPose(change);
             else Session.Preview(change);
             Notify(change == null ? "원래 위치" : "미리보기     ·     놓아서 확정     Esc   취소");
         }

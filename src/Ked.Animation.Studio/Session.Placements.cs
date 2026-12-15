@@ -10,7 +10,7 @@ internal sealed partial class Session
     private string? shotId;
     private int? cycleIndex;
     public Shot CurrentShot => Data.Arrangement!.Shots.Single(s => s.Id == shotId);
-    public string ShotPicture => Player.Frame.Pose[new(CurrentShot.Target(Data.Arrangement!.Slot), "sprite")].Token;
+    public string ShotPicture => CurrentShot.Picture ?? Player.Frame.Pose[new(CurrentShot.Target(Data.Arrangement!.Slot), "sprite")].Token;
     public double SourceTime => Arranging ? CurrentShot.Timing(Document).ToSource(Time) : Time;
 
     public void SelectShot(string id)
@@ -157,7 +157,7 @@ internal sealed partial class Session
         MotionFile.ValidatePictures(d, Pictures, meta);
         if (meta.Arrangement is { } pair)
         {
-            var view = ArrangementCompiler.Build(d, meta, pair);
+            var view = ArrangementCompiler.Build(d, meta, pair, Pictures);
             if (arrange) (asset, layout) = (view.Asset, view.Layout);
         }
         var clock = new TimelinePlayer(asset);

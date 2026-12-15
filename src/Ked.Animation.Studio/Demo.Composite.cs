@@ -5,7 +5,7 @@ namespace Ked.Animation.Studio;
 
 internal static partial class Demo
 {
-    public static Session Composite(bool sequence = false)
+    public static Session Composite(bool sequence = false, bool production = false)
     {
         var d = Motion.New();
         var bank = new PictureBank();
@@ -110,6 +110,23 @@ internal static partial class Demo
                 X = 154, Y = -257, Picture = PortraitPlate(false, true), Cycle = cycle,
                 Effects = [new(group.Id, "tint", "#B7A3FF", 2), new(group.Id, "flash", "#B9BBFF", .75f)]
             };
+            if (production)
+            {
+                clip.Name = "반격 컷인";
+                rig.Name = "창 컨트롤";
+                var offset = Motion.Node("얼굴 컨트롤");
+                offset.ParentId = rig.Id;
+                face.ParentId = offset.Id;
+                d.Nodes.Add(offset);
+                data.Sync(d);
+                data.Guides.Add(rig.Id, new(Symbol.Box, 44, "#76FFD6"));
+                data.Guides.Add(offset.Id, new(Symbol.Circle, 25, "#FFCE75"));
+                offset.Rest["pivot.x"] = -242;
+                Keys(offset, "position.y", (0, -42), (6, 9), (10, 0), (42, 0), (48, 12));
+                data.Sets.Add(new("얼굴 반동", [offset.Id], ["position.y"]));
+                data.Arrangement = pair with { Shots = [a with { Start = 0 }, b with { Start = 6 }, c with { Start = 12 }] };
+                return new Session(d, bank, data: data);
+            }
             string before = Make(canvas => { canvas.Scale(1600f / 1440, 900f / 520); Sunset(canvas); }, 1600, 900);
             string after = Make(Stars, 1600, 900);
             data.Arrangement = pair with { Shots = [a, b, c], Screen = new(0, 12, before, after) };

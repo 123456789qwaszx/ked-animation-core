@@ -48,6 +48,26 @@ jobs:
           } finally {
             if (!$application.HasExited) { $application.Kill() }
           }
+          $projects = @(Get-ChildItem artifacts/examples/Production/*.kedmotion)
+          if ($projects.Count -ne 10) { throw "Expected five projects and their revisions" }
+          foreach ($project in $projects) {
+            $application = Start-Process -FilePath (Resolve-Path artifacts/studio/Ked.Animation.Studio.exe) -ArgumentList ('"' + $project.FullName + '"') -PassThru
+            try {
+              for ($i = 0; $i -lt 60; $i++) {
+                Start-Sleep -Milliseconds 300
+                $application.Refresh()
+                if ($application.HasExited) { throw "Unexpected exit opening $project" }
+                if ($application.MainWindowTitle.StartsWith($project.BaseName + ' ') -and $application.Responding) { break }
+              }
+              if ($i -eq 60) { throw "Failed to open $project" }
+              Write-Host $application.MainWindowTitle
+              if (!$application.CloseMainWindow() -or !$application.WaitForExit(15000) -or $application.ExitCode -ne 0) {
+                throw "Failed to close $project"
+              }
+            } finally {
+              if (!$application.HasExited) { $application.Kill() }
+            }
+          }
           Get-ChildItem artifacts/studio/*.pdb | Remove-Item
           Copy-Item artifacts/examples/GoldenHour*.* artifacts/studio/
           Copy-Item artifacts/examples/Counter.kedmotion, artifacts/examples/Counter.motion.json artifacts/studio/
@@ -61,8 +81,11 @@ jobs:
           Copy-Item artifacts/examples/Sequence-*f.png, artifacts/examples/KED-Motion-Sequence.png, artifacts/examples/KED-Motion-Transition.png artifacts/studio/Reference/
           Copy-Item docs/STUDIO-M04.md, docs/STUDIO-M05.md artifacts/studio/
           Copy-Item docs/STUDIO.md artifacts/studio/
+          Copy-Item -Recurse artifacts/examples/Production artifacts/studio/
+          Copy-Item artifacts/examples/Studio-*.png artifacts/studio/Reference/
+          if (Test-Path docs/STUDIO-M06.md) { Copy-Item docs/STUDIO-M06.md artifacts/studio/ }
       - uses: actions/upload-artifact@v4
         with:
-          name: KED-Motion-Studio-0.7.0-win-x64
+          name: KED-Motion-Studio-0.8.0-rc.1-win-x64
           path: artifacts/studio/
           if-no-files-found: error

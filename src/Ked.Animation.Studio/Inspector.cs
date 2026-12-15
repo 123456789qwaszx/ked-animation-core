@@ -212,8 +212,13 @@ internal sealed partial class MainWindow
             Btn("시작",()=>Change(()=>s.SetRange(s.Time,s.Out)),"I"),start,
             Btn("끝",()=>Change(()=>s.SetRange(s.In,s.Time)),"O"),end,Btn("↺",()=>Change(()=>s.SetRange(0,s.Duration)),"재생 구간 초기화")]);
         if (Section("장면 시간"))
+        {
             Add(Line("38,*,42,*", Label("길이", Quiet), Field(Number(s.Duration * s.Fps), text => s.Edit(d => Motion.SetLength(d, d.Seconds(Parse(text)))), true),
                 Label("  FPS", Quiet), Field(s.Fps.ToString(), text => s.Edit(d => d.FramesPerSecond = int.Parse(text, CultureInfo.InvariantCulture)), true)));
+            var stretch = Field(Number(s.Duration * s.Fps), text => s.ScaleDuration(int.Parse(text, CultureInfo.InvariantCulture)), true);
+            stretch.Name = "StretchDuration";
+            Add(Line("112,*,20", Label("전체 키 비례 조절", Quiet), stretch, Label("  f", Quiet)));
+        }
         if (!Section("마커 · 프레임")) return;
         var markerName = new TextBox { PlaceholderText = "마커 이름", FontSize = 12, Height = 31, MinHeight = 0 };
         Add(Line("*,6,60", markerName, new Border(), Btn("추가", () => Change(() =>

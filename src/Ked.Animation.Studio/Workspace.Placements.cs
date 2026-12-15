@@ -22,6 +22,7 @@ internal sealed partial class MainWindow
     private readonly TextBlock shotSlot = Label("", Quiet, 12);
     private TextBox shotFrame = null!, shotStart = null!, shotLength = null!, shotX = null!, shotY = null!, shotName = null!;
     private StackPanel pairButtons = null!;
+    private readonly ContentControl sizing = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private Button editCycle = null!;
     private Button shotPlay = null!, shotLoop = null!, firstShot = null!, secondShot = null!, resetSlot = null!;
 
@@ -98,7 +99,7 @@ internal sealed partial class MainWindow
         secondShot = Btn("배치 B", () => PickShot(1));
         pairButtons = Across(firstShot, secondShot);
         editCycle = Btn("키", () => Change(Session.OpenCycle), "현재 반복 시각의 원본 키 편집");
-        resetSlot = Btn("원본 그림 복원", () => Change(() => Session.UpdateShot(Session.CurrentShot with { Picture = null })));
+        resetSlot = Btn("원본 그림 복원", () => Change(() => Session.UpdateShot(Session.CurrentShot with { Picture = null, Sizing = SlotSizing.Stretch })));
         trimIn = Input("ShotTrimIn", (s, text) => s.Trim(true, Frames(text) - s.TrimIn));
         trimOut = Input("ShotTrimOut", (s, text) => s.Trim(false, Frames(text) - s.TrimOut));
         uniform = Btn("전체 비례", () => Change(() => Session.UpdateShot(Session.CurrentShot with { Uniform = true })),
@@ -122,7 +123,7 @@ internal sealed partial class MainWindow
             Line("26,*,12,26,*", Label("X", Quiet), shotX, new Border(), Label("Y", Quiet), shotY),
             shotSlot,
             Line("*,6,*", Btn("PNG 교체", () => _ = Import(PictureEdit.Shot)), new Border(), Btn("그림 목록", () => _ = PickSprite())),
-            resetSlot);
+            Line("*,5,*", resetSlot, new Border(), sizing));
         placementProperties = new StackPanel { Children = { fields, instanceEffects } };
         var inspectorArea = Box(trackInspector, SurfaceColor, 14, 8);
         screenTab = Btn("화면 트랙", ToggleScreen, "화면 전환과 단일 화면 효과");
@@ -192,6 +193,11 @@ internal sealed partial class MainWindow
             ? $"전체 속도  {s.Document.Clips[0].Duration * s.Fps * 100 / current.FullLength:0.##}%    ·    트림 전 {current.FullLength}f"
             : $"진입 8f   +   유지 {current.FullLength - Shot.Minimum}f   +   퇴장 6f  =  {current.FullLength}f";
         resetSlot.IsEnabled = current.Picture != null;
+        var fitMode = Choice(["늘이기", "맞춤", "채우기"], (int)current.Sizing, i =>
+            Change(() => s.UpdateShot(s.CurrentShot with { Sizing = (SlotSizing)i })));
+        fitMode.IsEnabled = current.Picture is not (null or Motion.Solid);
+        ToolTip.SetTip(fitMode, "교체한 PNG를 슬롯 기본 크기에 맞춥니다. 맞춤은 전체 표시, 채우기는 중앙 자르기입니다.");
+        sizing.Content = fitMode;
         ShowInstanceEffects();
         var slot = s.Document.Nodes.Single(n => n.Id == pair.Slot);
         shotSlot.Text = slot.Name + (current.Picture == null ? "    /    원본 그림 사용" : "    /    개별 그림 사용");

@@ -1,0 +1,51 @@
+name: Studio response
+on:
+  workflow_dispatch:
+  push:
+    branches: [ feat/animation-core ]
+    paths:
+      - '.github/workflows/studio-response.yml'
+      - 'tests/Ked.Animation.Studio.Tests/WindowTests.Response.cs'
+      - 'src/Ked.Animation.Studio/**'
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Measure pointer input through rendered frames
+        shell: pwsh
+        run: |
+          $env:KED_CAPTURE = (New-Item -ItemType Directory -Force artifacts/response).FullName
+          $env:KED_BENCHMARK = 'full'
+          $machine = @{
+            sha = $env:GITHUB_SHA
+            os = (Get-CimInstance Win32_OperatingSystem).Caption
+            ram = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
+            cpu = (Get-CimInstance Win32_Processor).Name
+            gpu = (Get-CimInstance Win32_VideoController).Name
+            desktop = 'Avalonia Headless / Skia, 1440 x 900, scale 1, manual ticks'
+          }
+          $machine | ConvertTo-Json | Set-Content artifacts/response/environment.json
+          dotnet test tests/Ked.Animation.Studio.Tests -c Release --filter FullyQualifiedName~RenderPointerEditsWithFiveThousandKeys
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-Content artifacts/response/response.csv
+          foreach ($row in (Import-Csv artifacts/response/response.csv)) {
+            if ([double]$row.p95_ms -gt 33.3 -or [int]$row.over_100_ms -gt 0) {
+              Write-Output "::warning::Response target missed for $($row.task) run $($row.run)"
+            }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Studio-Response
+          path: artifacts/response/
+          if-no-files-found: error

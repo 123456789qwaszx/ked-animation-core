@@ -22,6 +22,11 @@ internal sealed class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var window = new MainWindow();
+            if (desktop.Args is [var file] && file.EndsWith(".kedmotion", StringComparison.OrdinalIgnoreCase))
+            {
+                try { window.OpenProject(Path.GetFullPath(file)); }
+                catch (Exception ex) { window.Notify("파일을 열지 못했습니다. " + ex.Message, true); }
+            }
             window.StartClock();
             desktop.MainWindow = window;
         }

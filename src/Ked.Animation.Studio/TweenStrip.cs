@@ -68,7 +68,7 @@ internal sealed class TweenStrip(MainWindow host) : Surface(host)
         amount = Read(e);
         try
         {
-            S.Preview(S.Tween(Mode, amount, Common));
+            S.PreviewPose(S.Tween(Mode, amount, Common));
             Host.Notify($"포즈 미리보기   {amount:0%}     ·     놓아서 키 기록     Esc   취소");
         }
         catch (Exception ex) { S.CancelPreview(); Host.Notify(ex.Message, true); }

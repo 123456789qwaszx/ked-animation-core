@@ -12,11 +12,36 @@ internal sealed partial class MainWindow
     {
         var brand = Across(Label("KED", Accent, 16, true), Label("Motion Studio", Ink, 16, true));
         switchView = Btn("", () => Change(SwitchView), "공통 키는 원본에서만 편집합니다.", Active, Accent);
+        var examples = new ComboBox
+        {
+            Name = "ProductionExamples", ItemsSource = Demo.Examples.Select(ex => ex.Title).ToArray(),
+            PlaceholderText = "제작 예제", Height = 29, MinHeight = 0, Width = 106, FontSize = 12,
+            Foreground = Brush(Accent), Background = Brush(Active), Padding = new Thickness(8, 3)
+        };
+        examples.SelectionChanged += async (_, _) =>
+        {
+            int index = examples.SelectedIndex;
+            if (index < 0) return;
+            examples.SelectedIndex = -1;
+            if (!await MayLeave()) return;
+            var example = Demo.Examples[index];
+            var session = example.Create();
+            session.Seek(session.Document.Seconds(example.Frame));
+            if (session.Property.StartsWith("fx.")) openSections.Add("부분 합성");
+            Switch(session, example.Title);
+            if (session.Data.Arrangement?.Screen != null) ShowTrack(true);
+        };
         var files = Across(Btn("새 작업", () => _ = Replace(false)), Btn("열기", () => _ = Open()), Btn("저장", () => _ = Save()),
             Btn("다른 이름으로", () => _ = Save(true)), Btn("예제", () => _ = Replace(true)), Btn("리그 예제", () => _ = Replace(true, true)),
-            Btn("컷인 예제", () => _ = OpenCounter()), switchView);
+            Btn("컷인 예제", () => _ = OpenCounter()), examples, switchView);
         var top = Line("170,Auto,*,Auto", brand, files, Box(file, SurfaceColor, 8),
             Across(undo, redo, Btn("Unity 내보내기", () => _ = Export(), "Ctrl + E", "#3B536E", "#EEF6FF")));
+        SizeChanged += (_, _) =>
+        {
+            bool compact = Bounds.Width < 1230;
+            top.ColumnDefinitions[0].Width = new GridLength(compact ? 45 : 170);
+            brand.Children[1].IsVisible = !compact;
+        };
         var add = Across(Btn("+ PNG", () => _ = Import(PictureEdit.Add), "그림을 새 노드로 가져오기", Active, Accent),
             Btn("단색", () => Change(() => Session.Add(Motion.Node("단색", Motion.Solid)))),
             Btn("그룹", () => Change(() => Session.Add(Motion.Node("그룹")))));

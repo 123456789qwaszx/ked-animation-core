@@ -14,7 +14,7 @@ internal sealed class Picture(byte[] png, SKBitmap bitmap) : IDisposable
 }
 
 // Immutable content IDs keep old sprites valid through undo, without putting pixels in every snapshot.
-internal sealed class PictureBank : IDisposable
+internal sealed partial class PictureBank : IDisposable
 {
     private readonly Dictionary<string, Picture> pictures = [];
     private readonly Dictionary<string, (Artwork Art, SKBitmap Bitmap)> padded = [];
@@ -109,6 +109,7 @@ internal static class MotionFile
         Used(d, data).Select(id => new ImageEntry(id, bank[id].Png)).ToArray();
 
     private static string Format(StudioData? data) => data == null ? "ked-motion-project/1" :
+        data.Arrangement?.Shots?.Any(s => s != null && s.Sizing != SlotSizing.Stretch) == true ? "ked-motion-project/7" :
         data.Arrangement is { } a && (a.Screen != null || a.Shots is not { Length: 2 } ||
             a.Shots.Any(s => s == null || s.TrimIn != 0 || s.TrimOut != 0 || s.Uniform || s.Cycle != null)) ? "ked-motion-project/6" :
         data.Mixing?.Count > 0 || data.Arrangement?.DetailSlot != null ? "ked-motion-project/5" :
@@ -155,12 +156,22 @@ internal static class MotionFile
         if (data?.Arrangement?.Screen?.Warning is { } warning) throw new InvalidDataException(warning);
         var asset = d.Compile();
         var original = data?.Validate(d, asset);
+        ValidatePictures(d, bank, data);
         var placed = screenOnly ? ArrangementCompiler.ScreenOnly(d, data?.Arrangement?.Screen ??
             throw new InvalidDataException("화면 트랙을 추가하세요.")) :
-            data?.Arrangement is { } arrangement ? ArrangementCompiler.Build(d, data, arrangement) : null;
-        var animation = AnimationJson.Serialize(placed?.Asset ?? asset);
-        ValidatePictures(d, bank, data);
-        var tokens = screenOnly ? Plates(data?.Arrangement?.Screen, true).Distinct() : Tokens(d, data, runtime: true);
+            data?.Arrangement is { } arrangement ? ArrangementCompiler.Build(d, data, arrangement, bank) : null;
+        var runtime = placed?.Asset ?? asset;
+        var animation = AnimationJson.Serialize(runtime);
+        // Only include the sprite IDs that the compiled rig or its tracks actually address.
+        var used = new HashSet<string>();
+        foreach (var entry in runtime.Rig.RestPose())
+            if (entry.Key.Property == "sprite") used.Add(entry.Value.Token);
+        foreach (var track in runtime.Clips.SelectMany(c => c.Tracks).Where(t => t.Id.Property == "sprite"))
+            foreach (var key in track.Keys) used.Add(key.Value.Token);
+        used.Remove("");
+        used.Remove(Motion.Solid);
+        var tokens = Tokens(d, data, runtime: true).Where(used.Remove).ToList();
+        tokens.AddRange(used);
         var images = tokens.Select(id => new ImageEntry(id, bank.RenderPng(id, data))).ToArray();
         if ((placed?.Layout ?? original)?.Composition is { Length: > 0 } composition)
             return JsonSerializer.SerializeToUtf8Bytes(new { format = "ked-motion/3", animation, images,

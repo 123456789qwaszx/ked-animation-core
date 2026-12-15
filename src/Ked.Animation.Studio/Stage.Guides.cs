@@ -140,7 +140,7 @@ internal sealed partial class Stage
 
     private void DrawReference(SKCanvas canvas, SKRect clip)
     {
-        var asset = S.Player.Asset;
+        var asset = S.Previewing ? S.Display.Compile(preview: true) : S.Player.Asset;
         var frame = asset.Rig.CreateFrame();
         var times = S.Display.Clips[0].Tracks.Where(t => t.Channel.Node == S.NodeId && t.Channel.Property != "sprite")
             .SelectMany(Motion.Keys).Select(k => k.Time).Distinct().OrderBy(t => t).ToList();
