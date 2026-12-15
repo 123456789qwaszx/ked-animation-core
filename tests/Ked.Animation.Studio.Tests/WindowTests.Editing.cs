@@ -96,6 +96,29 @@ public sealed partial class WindowTests
     }
 
     [Test]
+    public void EditScopeShowsSourceChannelsAndLocksOutsideTheActiveNode()
+    {
+        using var editor = new Editor();
+        var s = editor.Session;
+        var scope = editor.Find<TextBlock>("EditScope");
+        Assert.That(scope.Text, Does.Contain("원본").And.Contain("위치 Y"));
+        string fox = s.NodeId;
+        s.Select(s.Selected.ParentId!, true);
+        s.SelectChannel("rotation.z", true);
+        s.Locked.Add(fox);
+        editor.Window.Refresh();
+        editor.Draw();
+        Assert.That(scope.Text, Does.Contain("잠금 1").And.Contain("2개 선택").And.Contain("2채널"));
+        Assert.That(s.ReadOnly, Is.False);
+        Assert.Throws<InvalidOperationException>(() => s.PutSelection());
+        Assert.That(s.Dirty, Is.False);
+        s.Locked.Clear();
+        editor.Window.Refresh();
+        editor.Draw();
+        Assert.That(scope.Text, Does.Contain("원본").And.Contain("2채널"));
+    }
+
+    [Test]
     public void SelectionSetRestoresTheChannelActivatedInTheSheet()
     {
         using var editor = new Editor();

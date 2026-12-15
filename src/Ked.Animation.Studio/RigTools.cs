@@ -24,13 +24,27 @@ internal sealed partial class MainWindow
         return button;
     }
 
+    private void ShowEditScope()
+    {
+        var s = Session;
+        int locked = s.SelectedIds.Count(s.Locked.Contains);
+        string channels = s.Channels.Count > 1 ? $"{s.Channels.Count}채널" : Motion.Labels[s.Property];
+        string label = locked == 0 ? "원본" : $"잠금 {locked}";
+        scope.Text = $"{label}  ·  {s.SelectedIds.Count}개 선택  ·  {channels}";
+        scope.Foreground = Brush(locked > 0 ? Orange : Accent);
+        string properties = string.Join(", ", s.ActiveChannels.Select(p => Motion.Labels[p]));
+        string action = locked > 0 ? "잠긴 대상을 제외하거나 잠금을 해제하세요." : "K와 트윈은 원본 클립에 키를 기록합니다.";
+        ToolTip.SetTip(scope, $"원본 클립  {s.Document.Clips[0].Name}\n활성  {s.Selected.Name} / {Motion.Labels[s.Property]}\n선택 채널  {properties}\n{action}");
+    }
+
     private Control RigBar()
     {
+        scope.Name = "EditScope";
         var mode = Choice(["트윈", "푸시", "릴랙스", "이웃 키", "기본값", "홀드"], 0, index => { tween.Mode = (TweenMode)index; tween.Reset(); });
         var basis = Choice(["채널별 키", "공통 시각"], 0, index => tween.Common = index == 1);
         ToolTip.SetTip(basis, "각 속성의 앞뒤 키 또는 선택 채널 전체에서 가장 가까운 공통 시각을 사용합니다.");
         ToolTip.SetTip(tween, "끌어서 미리보기 · Shift 25% 단위 · 놓으면 현재 시각에 키 기록 · Esc 취소");
-        var snap = Btn("스냅", () => { }, "이동 시 24px 이내 로케이터 우선, 그 외 10px 격자");
+        var snap = Btn("스냅", () => { }, "장면 기준 24px 이내 조작점 우선, 그 외 10px 격자 · Shift는 이동 축 유지");
         snap.Click += (_, _) => { stage.SnapEnabled = !stage.SnapEnabled; Highlight(snap, stage.SnapEnabled); };
         return Box(Line("Auto,14,*,104,6,113,10,1.8*,10,Auto",
             Across(Btn("+ 로케이터", () => Change(() => Session.AddControl(Symbol.Cross)), "활성 노드의 피벗 위치에 추가", Active, Accent),
@@ -60,7 +74,7 @@ internal sealed partial class MainWindow
         void Create() => Change(() => { Session.SaveSet(input.Text ?? ""); setName = ""; });
         input.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Create(); } };
         nodes.Children.Add(Line("*,5,48", input, new Border(), Btn("저장", Create)));
-        nodes.Children.Add(Box(Label("노드와 채널 선택을 함께 저장", Quiet, 11), SurfaceColor, 2, 5));
+        nodes.Children.Add(Box(Label("노드, 채널과 활성 속성을 함께 저장", Quiet, 11), SurfaceColor, 2, 5));
         foreach (var set in Session.Data.Sets)
         {
             var restore = Btn(set.Name, () => { Session.Recall(set); Refresh(); }, string.Join(" · ", set.Channels.Select(p => Motion.Labels[p])));

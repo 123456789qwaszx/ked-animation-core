@@ -182,8 +182,7 @@ internal sealed partial class MainWindow : Window
         var s = Session;
         time.Text = $"{s.Time:0.000} s";
         target.Text = s.Selected.Name + "    /    " + Motion.Labels[s.Property];
-        scope.Text = $"{s.SelectedIds.Count}개 선택    ·    " + (s.Channels.Count > 1 ? $"{s.Channels.Count}개 채널" : Motion.Labels[s.Property]);
-        ToolTip.SetTip(scope, string.Join(", ", s.ActiveChannels.Select(p => Motion.Labels[p])));
+        ShowEditScope();
         play.Content = s.Player.Playing ? "Ⅱ  정지" : "▶  재생";
         alert.Text = s.Warning ?? "";
         alert.IsVisible = s.Warning != null;
