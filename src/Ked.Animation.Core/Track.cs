@@ -64,16 +64,16 @@ namespace Ked.Animation.Core
             if (Curve != null) return Curve.Evaluate(time);
             Check.Finite(time, nameof(time));
             if (time <= First) return keys[0].Value;
-            if (time >= Last) return keys[keys.Length - 1].Value;
+            if (Check.Compare(time, Last) >= 0) return keys[keys.Length - 1].Value;
             int left = 0, right = keys.Length - 1;
             while (left + 1 < right)
             {
                 int mid = left + ((right - left) >> 1);
-                if (keys[mid].Time <= time) left = mid;
+                if (Check.Compare(keys[mid].Time, time) <= 0) left = mid;
                 else right = mid;
             }
             ValueKey a = keys[left], b = keys[right];
-            if (Kind == ValueKind.Token || time == a.Time) return a.Value;
+            if (Kind == ValueKind.Token || time <= a.Time) return a.Value;
             float fraction = (float)((time - a.Time) / (b.Time - a.Time));
             return Quaternion.Slerp(a.Value.Rotation, b.Value.Rotation, fraction);
         }

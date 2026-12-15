@@ -6,6 +6,14 @@ namespace Ked.Animation.Core
 {
     internal static class Check
     {
+        // Treat arithmetic noise at a loop seam as the seam itself.
+        internal static int Compare(double a, double b)
+        {
+            if (a == b) return 0;
+            double tolerance = Math.Max(1e-12, Math.Max(Math.Abs(a), Math.Abs(b)) * 1e-15);
+            return Math.Abs(a - b) <= tolerance ? 0 : a.CompareTo(b);
+        }
+
         public static string Name(string s, string argument)
         {
             if (string.IsNullOrWhiteSpace(s)) throw new ArgumentException("Expected a nonempty name.", argument);

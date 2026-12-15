@@ -63,6 +63,8 @@ namespace Ked.Animation.Core
             Check.Finite(input, nameof(input));
             if (keys.Length == 1) return keys[0].Value;
             double offset = 0;
+            if (Check.Compare(input, First) == 0) return keys[0].Value;
+            if (Check.Compare(input, Last) == 0) return keys[keys.Length - 1].Value;
             if (input < First || input > Last)
             {
                 bool left = input < First;
@@ -74,6 +76,7 @@ namespace Ked.Animation.Core
 
                 double length = Last - First;
                 double phase = Check.Finite((input - First) / length, nameof(input));
+                if (Check.Compare(phase, Math.Round(phase)) == 0) phase = Math.Round(phase);
                 double cycle = Math.Floor(phase);
                 double fraction = phase - cycle;
                 if (mode == InfinityMode.Oscillate && cycle % 2 != 0) fraction = 1 - fraction;
@@ -88,7 +91,7 @@ namespace Ked.Animation.Core
             while (lo + 1 < hi)
             {
                 int mid = lo + ((hi - lo) >> 1);
-                if (keys[mid].Input <= input) lo = mid;
+                if (Check.Compare(keys[mid].Input, input) <= 0) lo = mid;
                 else hi = mid;
             }
             return Check.Single(Segment(keys[lo], keys[hi], input) + offset);
@@ -96,7 +99,7 @@ namespace Ked.Animation.Core
 
         private static double Segment(in CurveKey a, in CurveKey b, double x)
         {
-            if (a.Mode == Interpolation.Step || x == a.Input) return a.Value;
+            if (a.Mode == Interpolation.Step || x <= a.Input) return a.Value;
             double dt = b.Input - a.Input;
             double t = (x - a.Input) / dt;
             if (a.Mode == Interpolation.Linear) return a.Value + ((double)b.Value - a.Value) * t;
