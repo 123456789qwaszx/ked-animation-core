@@ -53,9 +53,14 @@ internal sealed partial class Stage(MainWindow host) : Surface(host)
         var layers = S.Layout.Evaluate(S.Player.Frame);
         bool Visible(SceneLayout.Layer layer)
         {
+            if (S.Arranging) return true;
+            bool visible = S.Solo == null;
             for (SceneLayout.Layer? p = layer; p != null; p = p.Group)
+            {
                 if (S.Hidden.Contains(p.Id)) return false;
-            return true;
+                visible |= S.Solo == p.Id;
+            }
+            return visible;
         }
         SKMatrix? selected = null;
         SKRect parentClip = stage;

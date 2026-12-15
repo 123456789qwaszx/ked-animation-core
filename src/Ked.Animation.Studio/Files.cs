@@ -177,6 +177,7 @@ internal sealed partial class MainWindow
         Session = next;
         name = title;
         treeMode = 0;
+        search.Text = "";
         setName = "";
         stage.Fit();
         timeline.Fit();

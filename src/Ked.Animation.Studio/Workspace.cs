@@ -20,7 +20,8 @@ internal sealed partial class MainWindow
         var add = Across(Btn("+ PNG", () => _ = Import(PictureEdit.Add), "그림을 새 노드로 가져오기", Active, Accent),
             Btn("단색", () => Change(() => Session.Add(Motion.Node("단색", Motion.Solid)))),
             Btn("그룹", () => Change(() => Session.Add(Motion.Node("그룹")))));
-        var scene = Rows("39,36,36,*,38", Line("*,Auto", Across(Label("장면", Ink, 14, true), count), Btn("전환 추가", AddWipe)), add, TreeTabs(),
+        layerTools = LayerTools();
+        var scene = Rows("39,36,36,Auto,*,38", Line("*,Auto", Across(Label("장면", Ink, 14, true), count), Btn("전환 추가", AddWipe)), add, TreeTabs(), layerTools,
             new ScrollViewer { Content = nodes, Margin = new Thickness(0, 6) },
             Line("*,6,*", Btn("복제", CopyNode), new Border(), Btn("노드 삭제", () => Change(() =>
             {
@@ -68,6 +69,10 @@ internal sealed partial class MainWindow
     private void BuildHierarchy()
     {
         nodes.Children.Clear();
+        layerRows.Clear();
+        layerTools.IsVisible = treeMode == 1;
+        Highlight(solo, Session.Solo != null);
+        solo.Content = Session.Solo != null ? "해제" : "단독";
         count.Text = "  " + Session.Document.Nodes.Count;
         Highlight(rigTab, treeMode == 0);
         Highlight(displayTab, treeMode == 1);
@@ -75,13 +80,18 @@ internal sealed partial class MainWindow
         if (treeMode == 2) { ShowSets(); return; }
         bool display = treeMode == 1;
         var tree = Session.Document.Nodes.ToLookup(n => display ? Session.Data.Links[n.Id].Group : n.ParentId ?? "");
-        if (display) nodes.Children.Add(Label("앞쪽부터 표시 · 그룹별 순서", Quiet, 11));
+        string filter = display ? search.Text?.Trim() ?? "" : "";
+        var matches = new HashSet<string>();
+        if (filter.Length > 0)
+            foreach (var item in Session.Document.Nodes.Where(n => n.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)))
+                for (string id = item.Id; id != "" && matches.Add(id); id = Session.Data.Links[id].Group) { }
         void Tree(string parent, int depth)
         {
             var children = tree[parent].Reverse();
             if (display) children = children.OrderByDescending(n => Session.Original(n.Id, "drawOrder"));
             foreach (var n in children)
             {
+                if (filter.Length != 0 && !matches.Contains(n.Id)) continue;
                 bool selected = Session.Includes(n.Id);
                 bool hidden = Session.Hidden.Contains(n.Id);
                 int tracks = Session.Document.Clips[0].Tracks.Count(t => t.Channel.Node == n.Id);
@@ -100,6 +110,10 @@ internal sealed partial class MainWindow
                 string color = hidden ? "#778190" : selected ? Accent : Ink;
                 row.Content = Line("19,*,Auto", Label(icon, guide?.Color ?? (selected ? Accent : Quiet)), Label(n.Name, color),
                     Label(tracks > 0 ? tracks.ToString() : "", Quiet, 11));
+                if (display && n.Rest.ContainsKey("sprite") && Session.Original(n.Id, "size.x") > 0 &&
+                    Session.Player.Frame.Pose[new(n.Id, "sprite")].Token is not ("" or Motion.Solid))
+                    row.Content = Line("29,4,*", new Thumbnail(this, n.Id) { Height = 23, IsHitTestVisible = false },
+                        new Border(), Label(n.Name, color, 12));
                 var fold = SwitchIcon(Session.Collapsed, n.Id, "M5 4 L15 10 L5 16 Z", "M4 5 L10 15 L16 5 Z", "하위 노드 접기 / 펼치기", Refresh);
                 fold.IsVisible = tree.Contains(n.Id);
                 fold.Padding = new Thickness(5);
@@ -111,8 +125,9 @@ internal sealed partial class MainWindow
                     "M3 8 H5 V5 A5 5 0 0 1 15 5 V8 H17 V20 H3 Z M7 8 H13 V5 A3 3 0 0 0 7 5 Z",
                     "M3 8 H13 V5 A3 3 0 0 0 7 5 H5 A5 5 0 0 1 15 5 V8 H17 V20 H3 Z M5 10 H15 V18 H5 Z",
                     "이 노드의 편집과 캔버스 선택 잠금 / 해제", Refresh);
-                nodes.Children.Add(Line($"{17 + Math.Min(depth, 5) * 9},*,25,24", fold, row, eye, locked));
-                if (!Session.Collapsed.Contains(n.Id)) Tree(n.Id, depth + 1);
+                var line = Line($"{17 + Math.Min(depth, 5) * 9},*,25,24", fold, row, eye, locked);
+                nodes.Children.Add(display ? LayerRow(n.Id, line) : line);
+                if (filter.Length != 0 || !Session.Collapsed.Contains(n.Id)) Tree(n.Id, depth + 1);
             }
         }
         Tree("", 0);

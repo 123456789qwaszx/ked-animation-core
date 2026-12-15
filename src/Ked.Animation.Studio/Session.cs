@@ -152,6 +152,7 @@ internal sealed partial class Session : IDisposable
         if (cursor.Arranging != Arranging) In = 0;
         Arranging = cursor.Arranging;
         shotId = cursor.ShotId;
+        if (Solo != null && !meta.Links.ContainsKey(Solo)) Solo = null;
         Document = next;
         Data = meta;
         Layout = layout;

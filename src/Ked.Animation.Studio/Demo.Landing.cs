@@ -34,6 +34,7 @@ internal static partial class Demo
         var hash = bank.Add(Portrait(false));
         var wink = bank.Add(Portrait(false, true));
         var rig = Motion.Node("착지 로케이터");
+        rig.Rest["position.y"] = 105;
         var border = Motion.Node("컷인 프레임", Motion.Solid, 950, 352);
         Tint(border, "#FFDE9A");
         var window = Motion.Node("컷인 창", Motion.Solid, 930, 332);

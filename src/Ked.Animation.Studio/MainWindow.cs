@@ -268,9 +268,9 @@ internal sealed partial class MainWindow : Window
     private void Shortcut(object? sender, KeyEventArgs e)
     {
         if (e.Handled || FocusManager?.GetFocusedElement() is ComboBox { IsDropDownOpen: true }) return;
-        if (stage.Busy || timeline.Busy || tween.Busy || shots.Busy)
+        if (stage.Busy || timeline.Busy || tween.Busy || shots.Busy || layerPointer != null)
         {
-            if (e.Key == Key.Escape) { stage.Cancel(); timeline.Cancel(); tween.Cancel(); shots.Cancel(); Refresh(); Notify("드래그를 취소했습니다."); }
+            if (e.Key == Key.Escape) { stage.Cancel(); timeline.Cancel(); tween.Cancel(); shots.Cancel(); CancelLayerDrag(); Refresh(); Notify("드래그를 취소했습니다."); }
             e.Handled = true;
             return;
         }
