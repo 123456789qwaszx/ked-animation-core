@@ -92,7 +92,7 @@ namespace Ked.Animation.Unity.Tests
             Assert.That(events, Is.Empty);
             view.Restart();
             view.Tick(view.Duration);
-            Assert.That(events, Is.EqualTo(new[] { "covered", "release" }));
+            Assert.That(events, Is.EqualTo(new[] { "covered", "release", "end" }));
             view.Unload();
         }
 

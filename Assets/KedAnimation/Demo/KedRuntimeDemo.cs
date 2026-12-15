@@ -134,6 +134,9 @@ namespace Ked.Animation.Demo
             var input = canvas.GetComponent<GraphicRaycaster>();
             double resume = Player.Time;
             bool wasFollowing = follow;
+            int previousSwaps = swaps;
+            string previousPause = Player.PauseAt;
+            float previousSpeed = Player.Speed;
             capturing = true;
             input.enabled = false;
             mount.anchoredPosition = Vector2.zero;
@@ -148,16 +151,22 @@ namespace Ked.Animation.Demo
                         string name = Scenes[i] + suffix;
                         source.Load(File.ReadAllText(Path.Combine(Samples, name + ".motion.json")), wipeShader, false);
                         int end = (int)Math.Round(Player.Duration * 30);
-                        yield return Capture(folder, name, 0, References[i], end);
-                        if (name == "Diagonal") yield return Capture(folder, name, 8, 11, 12, 15);
+                        var frames = name == "Diagonal"
+                            ? new[] { 0, References[i], 8, 11, 12, 15, end }
+                            : new[] { 0, References[i], end };
+                        foreach (var wait in Capture(folder, name, frames)) yield return wait;
                     }
                 }
                 foreach (string name in new[] { "GoldenHour", "GoldenHour-Rig", "Landing-Revised" })
                 {
                     source.Load(File.ReadAllText(Path.Combine(Application.dataPath, name + ".motion.json")), wipeShader, false);
-                    if (name == "GoldenHour") yield return Capture(folder, name, 22, 38, 103, 104, 105, 106, 107, 108, 109, 110, 111);
-                    else if (name == "GoldenHour-Rig") yield return Capture(folder, name, 22, 38);
-                    else yield return Capture(folder, name, 14);
+                    var frames = name switch
+                    {
+                        "GoldenHour" => new[] { 22, 38, 103, 104, 105, 106, 107, 108, 109, 110, 111 },
+                        "GoldenHour-Rig" => new[] { 22, 38 },
+                        _ => new[] { 14 }
+                    };
+                    foreach (var wait in Capture(folder, name, frames)) yield return wait;
                 }
                 Debug.Log("KED Motion captures: " + folder);
             }
@@ -171,11 +180,14 @@ namespace Ked.Animation.Demo
                     Player.Pause();
                     Player.Seek(resume);
                     follow = wasFollowing;
+                    swaps = previousSwaps;
+                    Player.PauseAt = previousPause;
+                    Player.Speed = previousSpeed;
                 }
             }
         }
 
-        private System.Collections.IEnumerator Capture(string folder, string name, params int[] frames)
+        private System.Collections.Generic.IEnumerable<WaitForEndOfFrame> Capture(string folder, string name, int[] frames)
         {
             foreach (int f in frames)
             {
