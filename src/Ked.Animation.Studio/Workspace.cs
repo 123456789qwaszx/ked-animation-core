@@ -11,9 +11,11 @@ internal sealed partial class MainWindow
     private Control Workspace()
     {
         var brand = Across(Label("KED", Accent, 16, true), Label("Motion Studio", Ink, 16, true));
+        switchView = Btn("", () => Change(SwitchView), "공통 키는 원본에서만 편집합니다.", Active, Accent);
         var files = Across(Btn("새 작업", () => _ = Replace(false)), Btn("열기", () => _ = Open()), Btn("저장", () => _ = Save()),
-            Btn("다른 이름으로", () => _ = Save(true)), Btn("예제", () => _ = Replace(true)), Btn("리그 예제", () => _ = Replace(true, true)));
-        var top = Line("190,Auto,*,Auto", brand, files, Box(file, SurfaceColor, 20),
+            Btn("다른 이름으로", () => _ = Save(true)), Btn("예제", () => _ = Replace(true)), Btn("리그 예제", () => _ = Replace(true, true)),
+            Btn("컷인 예제", () => _ = OpenCounter()), switchView);
+        var top = Line("170,Auto,*,Auto", brand, files, Box(file, SurfaceColor, 8),
             Across(undo, redo, Btn("Unity 내보내기", () => _ = Export(), "Ctrl + E", "#3B536E", "#EEF6FF")));
         var add = Across(Btn("+ PNG", () => _ = Import(false), "그림을 새 노드로 가져오기", Active, Accent),
             Btn("단색", () => Change(() => Session.Add(Motion.Node("단색", Motion.Solid)))),
@@ -44,8 +46,10 @@ internal sealed partial class MainWindow
             }, timelineArea);
         workspace.RowDefinitions[0].MinHeight = 300;
         workspace.RowDefinitions[2].MinHeight = 237;
-        return Rows("48,41,2,*,28", Box(top, SurfaceColor, 16), RigBar(), new Border(), workspace,
-            Box(Line("*,Auto", Line("Auto,*", alert, status), Label("Space   재생     ←  →   프레임     K   키     F   선택 맞춤     Esc   취소", Quiet, 11)), Deep));
+        sourcePanel = Rows("41,2,*", RigBar(), new Border(), workspace);
+        placementPanel = PlacementWorkspace();
+        return Rows("48,*,28", Box(top, SurfaceColor, 16), editorBody,
+            Box(Line("*,Auto", Line("Auto,*", alert, status), shortcuts), Deep));
     }
 
     private static Button SwitchIcon(HashSet<string> state, string id, string on, string off, string tip, Action refresh)

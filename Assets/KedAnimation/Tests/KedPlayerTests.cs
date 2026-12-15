@@ -51,6 +51,48 @@ namespace Ked.Animation.Unity.Tests
             return result;
         }
 
+        [Test, Explicit("Copy the unmodified Studio example to Assets/Counter.motion.json before running in Play Mode.")]
+        public void CounterExportHasIndependentPortraitsAndOneImpactPerShot()
+        {
+            var path = System.IO.Path.Combine(Application.dataPath, "Counter.motion.json");
+            var counter = Mount();
+            var source = counter.gameObject.AddComponent<KedMotionSource>();
+            source.Load(System.IO.File.ReadAllText(path), play: false);
+            Assert.That(counter.Duration, Is.EqualTo(3).Within(1e-6));
+            int impacts = 0;
+            counter.MarkerCrossed += h => { if (h.Marker.Name == "impact") impacts++; };
+            counter.Seek(8d / 30);
+            var images = Array.FindAll(counter.GetComponentsInChildren<Image>(true), i => i.sprite != null);
+            Assert.That(images.Length, Is.EqualTo(2));
+            Vector3 Position(Image image) => counter.transform.InverseTransformPoint(image.transform.position);
+            var normal = Array.Find(images, i => Position(i).y > 0);
+            var boss = Array.Find(images, i => Position(i).y < 0);
+            Assert.That(normal, Is.Not.Null);
+            Assert.That(boss, Is.Not.Null);
+            Assert.That(normal.sprite, Is.Not.SameAs(boss.sprite));
+            foreach (var f in new[] { 8, 42, 47, 48, 84, 89, 90, 84, 48, 42, 8, 5, 0 })
+            {
+                counter.Seek(f / 30d);
+                Assert.That(normal.color.a, Is.EqualTo(f < 48 ? 1f : 0f));
+                Assert.That(boss.color.a, Is.EqualTo(f < 90 ? 1f : 0f));
+                if (f >= 8 && f <= 42)
+                    Assert.That(Vector3.Distance(Position(normal), new Vector3(-68, 174, 0)), Is.LessThan(.01f));
+                if (f >= 8 && f <= 84)
+                    Assert.That(Vector3.Distance(Position(boss), new Vector3(68, -174, 0)), Is.LessThan(.01f));
+                foreach (var image in images)
+                {
+                    var mask = image.GetComponentInParent<RectMask2D>(true);
+                    Assert.That(mask.enabled, Is.True);
+                    Assert.That(mask.rectTransform.sizeDelta.x, Is.EqualTo(1160).Within(.01));
+                }
+            }
+            Assert.That(impacts, Is.Zero);
+            counter.Play();
+            counter.Tick(3);
+            Assert.That(impacts, Is.EqualTo(2));
+            counter.Unload();
+        }
+
         [Test]
         public void SpriteAndCutInFollowSeekWithoutEvents()
         {

@@ -57,7 +57,6 @@ internal sealed partial class Stage(MainWindow host) : Surface(host)
                 if (S.Hidden.Contains(p.Id)) return false;
             return true;
         }
-        var nodes = S.Display.Nodes.ToDictionary(n => n.Id);
         SKMatrix? selected = null;
         SKRect parentClip = stage;
         handles.Clear();
@@ -65,20 +64,20 @@ internal sealed partial class Stage(MainWindow host) : Surface(host)
         foreach (var layer in layers)
         {
             if (!Visible(layer)) continue;
-            var n = nodes[layer.Id];
+            string id = layer.Id;
             var clip = layer.Clip is ClipBounds r ? SKRect.Intersect(stage, new SKRect(r.Left, -r.Top, r.Right, -r.Bottom)) : stage;
-            var state = S.Player.Frame[n.Id];
+            var state = S.Player.Frame[id];
             var m = Project(state.World);
-            float w = Math.Max(0, Value(n.Id, "size.x")), h = Math.Max(0, Value(n.Id, "size.y"));
+            float w = Math.Max(0, Value(id, "size.x")), h = Math.Max(0, Value(id, "size.y"));
             var rect = new SKRect(-w / 2, -h / 2, w / 2, h / 2);
-            if (n.Id == S.NodeId) { selected = m; bounds = rect; parentClip = clip; }
-            float alpha = layer.Alpha * Math.Clamp(Value(n.Id, "color.a", 1), 0, 1);
-            float wipe = Math.Clamp(Value(n.Id, "shader.wipe", 1), 0, 1);
-            if (w > 0 && h > 0 && alpha > 0 && wipe > 0 && S.Player.Frame.Pose.TryGet(new(n.Id, "sprite"), out var sprite)
+            if (id == S.NodeId) { selected = m; bounds = rect; parentClip = clip; }
+            float alpha = layer.Alpha * Math.Clamp(Value(id, "color.a", 1), 0, 1);
+            float wipe = Math.Clamp(Value(id, "shader.wipe", 1), 0, 1);
+            if (w > 0 && h > 0 && alpha > 0 && wipe > 0 && S.Player.Frame.Pose.TryGet(new(id, "sprite"), out var sprite)
                 && sprite.Token.Length != 0 && m.TryInvert(out var inv))
             {
                 var bitmap = sprite.Token == Motion.Solid ? null : S.Pictures[sprite.Token].Bitmap;
-                if (!S.Locked.Contains(n.Id)) hits.Add(new(n.Id, inv, rect, clip, bitmap, wipe));
+                if (!S.Locked.Contains(id)) hits.Add(new(id, inv, rect, clip, bitmap, wipe));
                 c.Save();
                 c.ClipRect(clip);
                 c.Concat(in m);
@@ -87,7 +86,7 @@ internal sealed partial class Stage(MainWindow host) : Surface(host)
                     using var path = Wipe(rect, wipe);
                     c.ClipPath(path, SKClipOperation.Intersect, true);
                 }
-                byte Channel(string k) => (byte)Math.Round(255 * Math.Clamp(Value(n.Id, k, 1), 0, 1));
+                byte Channel(string k) => (byte)Math.Round(255 * Math.Clamp(Value(id, k, 1), 0, 1));
                 var color = new SKColor(Channel("color.r"), Channel("color.g"), Channel("color.b"), (byte)(alpha * 255));
                 using var fill = new SKPaint { Color = color, IsAntialias = true };
                 if (bitmap == null) c.DrawRect(rect, fill);
@@ -112,7 +111,8 @@ internal sealed partial class Stage(MainWindow host) : Surface(host)
         }
         c.Restore();
         controlHits.Clear();
-        if (S.Player.Playing) return;
+        if (S.Arranging || S.Player.Playing) return;
+        var nodes = S.Display.Nodes.ToDictionary(n => n.Id);
         if (Guides)
             foreach (var layer in layers)
             {

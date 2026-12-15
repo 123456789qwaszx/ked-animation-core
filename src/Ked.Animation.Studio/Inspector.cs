@@ -50,7 +50,7 @@ internal sealed partial class MainWindow
             {
                 Session.Seek(Session.Snap(Session.Time));
                 Sample();
-                ShowKeyTools();
+                if (!Session.Arranging) ShowKeyTools();
             }
             original = box.Text ?? "";
             box.SelectAll();
@@ -71,7 +71,7 @@ internal sealed partial class MainWindow
             else
             {
                 RefreshTitle();
-                ShowKeyTools();
+                if (!Session.Arranging) ShowKeyTools(); else RefreshShots();
                 Sample();
                 // Do not replace the next focused field while tabbing through the inspector.
                 if (box.Name == "NodeName" || box.Name?.StartsWith("Edit_") == true) BuildHierarchy();
@@ -79,8 +79,14 @@ internal sealed partial class MainWindow
         }
         box.KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Enter) { e.Handled = true; Submit(true); stage.Focus(); }
-            else if (e.Key == Key.Escape) { box.Text = original; stage.Focus(); e.Handled = true; }
+            if (e.Key == Key.Enter)
+            {
+                e.Handled = true;
+                Submit(true);
+                FocusEditor();
+                if (Session.Arranging) SampleShots();
+            }
+            else if (e.Key == Key.Escape) { box.Text = original; FocusEditor(); e.Handled = true; }
         };
         box.LostFocus += (_, _) => Submit(false);
         return box;

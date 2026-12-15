@@ -118,7 +118,7 @@ internal sealed partial class MainWindow
                 button.Width = 112;
                 button.Height = 98;
                 button.Margin = new Thickness(3);
-                Highlight(button, id == Session.Sprite);
+                Highlight(button, id == (Session.Arranging ? Session.ShotPicture : Session.Sprite));
                 if (id == Motion.Solid) button.Content = "단색";
                 else
                 {
@@ -136,23 +136,29 @@ internal sealed partial class MainWindow
             }
             window.Content = Box(Rows("34,*", Label("그림을 고르면 현재 이미지가 바뀝니다."), new ScrollViewer { Content = grid }), SurfaceColor, 16, 8);
             var selected = await window.ShowDialog<string?>(this);
-            if (selected != null) Change(() => Session.Set("sprite", selected));
+            if (selected != null) Change(() => SetPicture(selected));
         }
         catch (Exception ex) { Notify(ex.Message, true); }
         finally { foreach (var thumb in thumbnails) thumb.Dispose(); }
+    }
+
+    private void SetPicture(string id)
+    {
+        if (Session.Arranging) Session.UpdateShot(Session.CurrentShot with { Picture = id });
+        else Session.Set("sprite", id);
     }
 
     private async Task Import(bool replace)
     {
         try
         {
-            if (replace) Session.RequireWritable();
+            if (replace && !Session.Arranging) Session.RequireWritable();
             var path = await Pick(PictureFile);
             if (path == null) return;
             if (new FileInfo(path).Length > PictureBank.Limit) throw new IOException("PNG는 64 MB까지 가져올 수 있습니다.");
             var id = Session.Pictures.Add(File.ReadAllBytes(path));
             var bitmap = Session.Pictures[id].Bitmap;
-            if (replace) Session.Set("sprite", id);
+            if (replace) SetPicture(id);
             else
             {
                 float scale = Math.Min(1, Math.Min(1400f / bitmap.Width, 800f / bitmap.Height));
@@ -216,7 +222,7 @@ internal sealed partial class MainWindow
     private async void ClosingWindow(object? sender, WindowClosingEventArgs e)
     {
         if (allowClose) return;
-        if (FocusManager?.GetFocusedElement() is TextBox) stage.Focus();
+        if (FocusManager?.GetFocusedElement() is TextBox) FocusEditor();
         if (!Session.Dirty) return;
         e.Cancel = true;
         if (!await MayLeave()) return;

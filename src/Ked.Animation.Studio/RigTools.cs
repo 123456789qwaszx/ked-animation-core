@@ -30,6 +30,7 @@ internal sealed partial class MainWindow
         int locked = s.SelectedIds.Count(s.Locked.Contains);
         string channels = s.Channels.Count > 1 ? $"{s.Channels.Count}채널" : Motion.Labels[s.Property];
         string label = locked == 0 ? "원본" : $"잠금 {locked}";
+        if (s.Data.Arrangement != null) label += " · 2곳 반영";
         scope.Text = $"{label}  ·  {s.SelectedIds.Count}개 선택  ·  {channels}";
         scope.Foreground = Brush(locked > 0 ? Orange : Accent);
         string properties = string.Join(", ", s.ActiveChannels.Select(p => Motion.Labels[p]));

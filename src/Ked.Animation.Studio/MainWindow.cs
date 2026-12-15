@@ -66,6 +66,8 @@ internal sealed partial class MainWindow : Window
         graph = Btn("곡선", () => { timeline.Graph = true; Refresh(); });
         sheet = Btn("키 시트", () => { timeline.Graph = false; Refresh(); });
         tween = new(this) { Name = "Tween", Focusable = true, ClipToBounds = true };
+        shots = new(this) { Name = "PlacementTimeline", ClipToBounds = true, Focusable = true };
+        shotStage = new(this) { Name = "PlacementStage", Guides = false, IsHitTestVisible = false, ClipToBounds = true };
         Content = Workspace();
         SizeChanged += (_, _) => time.IsVisible = Bounds.Width >= 1250;
         AddHandler(KeyDownEvent, Shortcut, Avalonia.Interactivity.RoutingStrategies.Tunnel);
@@ -163,6 +165,13 @@ internal sealed partial class MainWindow : Window
     public void Refresh()
     {
         RefreshTitle();
+        ShowWorkspace();
+        if (Session.Arranging)
+        {
+            RefreshShots();
+            Sample();
+            return;
+        }
         BuildHierarchy();
         BuildInspector();
         ShowKeyTools();
@@ -180,6 +189,7 @@ internal sealed partial class MainWindow : Window
     public void Sample()
     {
         var s = Session;
+        if (s.Arranging) { SampleShots(); return; }
         time.Text = $"{s.Time:0.000} s";
         target.Text = s.Selected.Name + "    /    " + Motion.Labels[s.Property];
         ShowEditScope();
@@ -223,7 +233,7 @@ internal sealed partial class MainWindow : Window
         if (p.Time >= Session.Out || p.Time < Session.In) p.Seek(Session.In);
         p.Play();
         watch.Restart();
-        ShowKeyTools();
+        if (!Session.Arranging) ShowKeyTools();
         Sample();
     }
 
@@ -258,19 +268,20 @@ internal sealed partial class MainWindow : Window
     private void Shortcut(object? sender, KeyEventArgs e)
     {
         if (e.Handled || FocusManager?.GetFocusedElement() is ComboBox { IsDropDownOpen: true }) return;
-        if (stage.Busy || timeline.Busy || tween.Busy)
+        if (stage.Busy || timeline.Busy || tween.Busy || shots.Busy)
         {
-            if (e.Key == Key.Escape) { stage.Cancel(); timeline.Cancel(); tween.Cancel(); Refresh(); Notify("드래그를 취소했습니다."); }
+            if (e.Key == Key.Escape) { stage.Cancel(); timeline.Cancel(); tween.Cancel(); shots.Cancel(); Refresh(); Notify("드래그를 취소했습니다."); }
             e.Handled = true;
             return;
         }
         if (FocusManager?.GetFocusedElement() is TextBox)
         {
             if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.Key is not (Key.S or Key.E or Key.O or Key.N)) return;
-            stage.Focus();
+            FocusEditor();
         }
         if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
         {
+            if (Session.Arranging && e.Key is Key.C or Key.V or Key.A) return;
             switch (e.Key)
             {
                 case Key.S: _ = Save(e.KeyModifiers.HasFlag(KeyModifiers.Shift)); break;
@@ -285,6 +296,7 @@ internal sealed partial class MainWindow : Window
                 default: return;
             }
         }
+        else if (Session.Arranging && e.Key is not (Key.Space or Key.Left or Key.Right or Key.Home or Key.End)) return;
         else switch (e.Key)
             {
                 case Key.Space: TogglePlay(); break;

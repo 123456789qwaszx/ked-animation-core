@@ -3,7 +3,7 @@ using SkiaSharp;
 
 namespace Ked.Animation.Studio;
 
-internal static class Demo
+internal static partial class Demo
 {
     public static Session Create(bool rig = false)
     {

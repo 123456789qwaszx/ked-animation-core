@@ -6,7 +6,7 @@ namespace Ked.Animation.Studio;
 
 internal sealed partial class Session : IDisposable
 {
-    private sealed record Cursor(string[] Nodes, string Channel, string[] Channels, double Time, string[] Keys);
+    private sealed record Cursor(string[] Nodes, string Channel, string[] Channels, double Time, string[] Keys, bool Arranging, string? ShotId);
     private sealed record Snapshot(string Animation, string Studio);
     private sealed record Revision(Snapshot State, Cursor Cursor);
     private readonly List<Revision> past = [], future = [];
@@ -55,9 +55,10 @@ internal sealed partial class Session : IDisposable
         Path = path;
         saved = committed = new(Document.Save(), Data.Save());
         NodeId = Document.Nodes[0].Id;
-        player = new TimelinePlayer(Document.Compile(preview: true));
+        Arranging = Data.Arrangement != null;
+        shotId = Data.Arrangement?.Shots.FirstOrDefault()?.Id;
+        (player, Layout) = BuildView(Document, Data, Arranging, 0);
         SelectedIds.Add(NodeId);
-        Layout = Data.Validate(Document, player.Asset);
         AutoKey = Document.Clips[0].Tracks.Count > 0;
         Out = Duration;
         Warning = WipeCheck.Inspect(Document);
@@ -73,11 +74,13 @@ internal sealed partial class Session : IDisposable
 
     public void RequireWritable()
     {
+        RequireSource();
         if (ReadOnly) throw new InvalidOperationException("잠긴 노드입니다. 계층에서 잠금을 해제하세요.");
     }
 
     public void RequireAllWritable()
     {
+        RequireSource();
         if (SelectedIds.Any(Locked.Contains)) throw new InvalidOperationException("선택한 노드 중 잠긴 노드가 있습니다.");
     }
 
@@ -100,12 +103,18 @@ internal sealed partial class Session : IDisposable
         saved = committed;
     }
 
-    private Cursor Capture() => new([.. SelectedIds], Property, [.. Channels], Time, [.. Selection]);
+    private Cursor Capture() => new([.. SelectedIds], Property, [.. Channels], Time, [.. Selection], Arranging, shotId);
 
     public void Edit(Action<AnimationDocument> change) => EditScene((d, _) => change(d));
 
     // The two documents must cross the same undo boundary, even for metadata-only edits.
     public void EditScene(Action<AnimationDocument, StudioData> change)
+    {
+        RequireSource();
+        Commit(change, Capture());
+    }
+
+    private void Commit(Action<AnimationDocument, StudioData> change, Cursor after)
     {
         CancelPreview();
         var cursor = Capture();
@@ -114,15 +123,13 @@ internal sealed partial class Session : IDisposable
         change(next, meta);
         meta.Sync(next);
         Motion.Validate(next);
-        var nextPlayer = new TimelinePlayer(next.Compile(preview: true));
-        nextPlayer.Seek(Time);
-        var layout = meta.Validate(next, nextPlayer.Asset);
+        var (nextPlayer, layout) = BuildView(next, meta, after.Arranging, after.Time);
         var snapshot = new Snapshot(next.Save(), meta.Save());
         if (snapshot == committed) return;
         if (past.Count == 100) past.RemoveAt(0);
         past.Add(new(committed, cursor));
         future.Clear();
-        Reload(snapshot, cursor, next, meta, nextPlayer, layout);
+        Reload(snapshot, after, next, meta, nextPlayer, layout);
     }
 
     public void Undo(bool redo = false)
@@ -133,9 +140,7 @@ internal sealed partial class Session : IDisposable
         var entry = from[^1];
         var next = AnimationDocument.Load(entry.State.Animation);
         var meta = StudioData.Parse(entry.State.Studio);
-        var nextPlayer = new TimelinePlayer(next.Compile(preview: true));
-        nextPlayer.Seek(entry.Cursor.Time);
-        var layout = meta.Validate(next, nextPlayer.Asset);
+        var (nextPlayer, layout) = BuildView(next, meta, entry.Cursor.Arranging, entry.Cursor.Time);
         (redo ? past : future).Add(new(committed, Capture()));
         from.RemoveAt(from.Count - 1);
         Reload(entry.State, entry.Cursor, next, meta, nextPlayer, layout);
@@ -143,7 +148,10 @@ internal sealed partial class Session : IDisposable
 
     private void Reload(Snapshot state, Cursor cursor, AnimationDocument next, StudioData meta, TimelinePlayer nextPlayer, SceneLayout layout)
     {
-        bool full = Out == Duration;
+        bool full = Out == Duration || cursor.Arranging != Arranging;
+        if (cursor.Arranging != Arranging) In = 0;
+        Arranging = cursor.Arranging;
+        shotId = cursor.ShotId;
         Document = next;
         Data = meta;
         Layout = layout;
