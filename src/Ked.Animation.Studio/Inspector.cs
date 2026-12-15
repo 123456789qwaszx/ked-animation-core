@@ -26,15 +26,27 @@ internal sealed partial class MainWindow
     {
         var box = new TextBox
         {
-            Text = initial, FontSize = 12, Height = 30, MinHeight = 0, MinWidth = 0,
+            Text = initial,
+            FontSize = 12,
+            Height = 30,
+            MinHeight = 0,
+            MinWidth = 0,
             TextAlignment = numeric ? TextAlignment.Right : TextAlignment.Left,
-            Background = Brush(Deep), BorderThickness = new Thickness(1), BorderBrush = Brush("#333c4b"),
-            Padding = new Thickness(7, 3), VerticalContentAlignment = VerticalAlignment.Center
+            Background = Brush(Deep),
+            BorderThickness = new Thickness(1),
+            BorderBrush = Brush("#333c4b"),
+            Padding = new Thickness(7, 3),
+            VerticalContentAlignment = VerticalAlignment.Center
         };
         string original = initial;
         box.GotFocus += (_, _) =>
         {
-            Session.Player.Pause();
+            if (Session.Player.Playing)
+            {
+                Session.Seek(Session.Snap(Session.Time));
+                Sample();
+                ShowKeyTools();
+            }
             original = box.Text ?? "";
             box.SelectAll();
         };
@@ -42,11 +54,23 @@ internal sealed partial class MainWindow
         {
             if (rebuilding || box.Text == original) return;
             string input = box.Text?.Trim() ?? "";
+            var before = original;
             original = input;
             try { apply(input); Notify("수정했습니다."); }
-            catch (Exception ex) { Notify(ex.Message, true); }
+            catch (Exception ex)
+            {
+                box.Text = original = before;
+                Notify(ex.Message, true);
+            }
             if (enter) Refresh();
-            else Sample();
+            else
+            {
+                RefreshTitle();
+                ShowKeyTools();
+                Sample();
+                // Do not replace the next focused field while tabbing through the inspector.
+                if (box.Name == "NodeName") BuildHierarchy();
+            }
         }
         box.KeyDown += (_, e) =>
         {
@@ -61,8 +85,14 @@ internal sealed partial class MainWindow
     {
         var combo = new ComboBox
         {
-            ItemsSource = items, SelectedIndex = selected, FontSize = 12, MinHeight = 0, Height = 31,
-            HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(7, 3), Background = Brush(Deep)
+            ItemsSource = items,
+            SelectedIndex = selected,
+            FontSize = 12,
+            MinHeight = 0,
+            Height = 31,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Padding = new Thickness(7, 3),
+            Background = Brush(Deep)
         };
         combo.SelectionChanged += (_, _) =>
         {
@@ -88,15 +118,18 @@ internal sealed partial class MainWindow
         var s = Session;
         var n = s.Selected;
         var parents = s.Document.Nodes.Where(parent => parent.Id != n.Id).ToArray();
-        Add(Line("54,*", Label("이름", Quiet), Field(n.Name, text => s.Edit(d => d.Nodes.Single(x => x.Id == n.Id).Name = text))));
+        var nameBox = Field(n.Name, text => s.Edit(d => d.Nodes.Single(x => x.Id == n.Id).Name = text));
+        nameBox.Name = "NodeName";
+        Add(Line("54,*", Label("이름", Quiet), nameBox));
         Add(Line("54,*", Label("부모", Quiet), Choice(parents.Select(x => x.Name).Prepend("장면 루트").ToArray(),
             Array.FindIndex(parents, p => p.Id == n.ParentId) + 1,
-            i => Change(() => s.Edit(d => d.Nodes.Single(x => x.Id == n.Id).ParentId = i == 0 ? null : parents[i-1].Id)))));
+            i => Change(() => s.Edit(d => d.Nodes.Single(x => x.Id == n.Id).ParentId = i == 0 ? null : parents[i - 1].Id)))));
 
         if (n.Rest.ContainsKey("sprite"))
         {
             spriteToggle = Btn("◇", () => Change(() => s.ToggleKey("sprite")), "그림 교체 키");
-            Add(Line("*,6,58,6,34", Btn("PNG 교체", () => _ = Import(true)), new Border(),
+            Add(Line("*,5,54,5,54,5,32", Btn("PNG 교체", () => _ = Import(true)), new Border(),
+                Btn("목록", () => _ = PickSprite(), "프로젝트의 그림 선택"), new Border(),
                 Btn("숨김", () => Change(() => s.Set("sprite", "")), "빈 이미지로 변경합니다."), new Border(), spriteToggle));
         }
 
@@ -111,21 +144,24 @@ internal sealed partial class MainWindow
             if (property == "sprite" || !n.Rest.ContainsKey(property)) continue;
             var title = Btn(Motion.Labels[property], () => { s.Property = property; Refresh(); }, property, SurfaceColor, Quiet);
             title.HorizontalContentAlignment = HorizontalAlignment.Left;
-            title.Padding = new Thickness(5,0);
+            title.Padding = new Thickness(5, 0);
             var box = Field(Number(s.Number(property)), text => s.Set(property, (float)Parse(text)), true);
             var key = Btn("◇", () => Change(() => s.ToggleKey(property)), "키 추가 또는 삭제");
+            box.Name = "Edit_" + property.Replace('.', '_');
             fields[property] = (title, box, key);
             Add(Line("94,*,6,34", title, box, new Border(), key));
         }
 
-        Header("타임라인");
+        timing.Children.Clear();
+        timing.Children.Add(Box(Label("장면 시간", Quiet, 12, true), SurfaceColor, 0, 4));
         frame = Field(Number(s.Time * s.Fps), text => s.Seek(s.Document.Seconds(Parse(text))), true);
-        Add(Line("46,*,38,*", Label("현재", Quiet), frame, Label("   끝", Quiet),
-            Field(Number(s.Duration*s.Fps), text => s.Edit(d => Motion.SetLength(d, d.Seconds(Parse(text)))), true)));
-        Add(Line("46,*", Label("FPS", Quiet), Field(s.Fps.ToString(), text =>
+        frame.Name = "CurrentFrame";
+        timing.Children.Add(Line("34,*,26,*", Label("현재", Quiet), frame, Label("  끝", Quiet),
+            Field(Number(s.Duration * s.Fps), text => s.Edit(d => Motion.SetLength(d, d.Seconds(Parse(text)))), true)));
+        timing.Children.Add(Line("34,*", Label("FPS", Quiet), Field(s.Fps.ToString(), text =>
             s.Edit(d => d.FramesPerSecond = int.Parse(text, CultureInfo.InvariantCulture)), true)));
 
-        Header("마커");
+        Header("마커   ·   프레임");
         var markerName = new TextBox { PlaceholderText = "마커 이름", FontSize = 12, Height = 31, MinHeight = 0 };
         Add(Line("*,6,60", markerName, new Border(), Btn("추가", () => Change(() =>
         {
@@ -135,11 +171,17 @@ internal sealed partial class MainWindow
         }))));
         foreach (var marker in s.Document.Clips[0].Markers.OrderBy(m => m.Time))
         {
-            var jump = Btn($"{marker.Time*s.Fps:0.#} f     {marker.Name}", () => Jump(marker.Time), marker.Name);
+            var jump = Btn($"{marker.Time * s.Fps:0.#} f     {marker.Name}", () => Jump(marker.Time), marker.Name);
             jump.HorizontalContentAlignment = HorizontalAlignment.Left;
             if (marker.Name == "end") Add(jump);
-            else Add(Line("*,6,42", jump, new Border(), Btn("×", () => Change(() =>
+            else
+            {
+                jump.Content = marker.Name;
+                var at = Field(Number(marker.Time * s.Fps), text => s.Edit(d =>
+                    d.Clips[0].Markers.Single(m => m.Id == marker.Id).Time = d.Seconds(Parse(text))), true);
+                Add(Line("*,5,68,5,34", jump, new Border(), at, new Border(), Btn("×", () => Change(() =>
                 s.Edit(d => d.Clips[0].Markers.RemoveAll(m => m.Id == marker.Id))), "마커 삭제")));
+            }
         }
     }
 

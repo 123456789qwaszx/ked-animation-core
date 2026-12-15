@@ -90,22 +90,22 @@ internal sealed class Timeline(MainWindow host) : Surface(host)
                 rows.Add(property);
                 var keys = Motion.Keys(S.Document.Track(S.NodeId, property)).ToArray();
                 bool active = property == S.Property;
-                if (active) c.DrawRect(0, y-Row/2, w, Row, Color("#342db59d"));
-                c.DrawLine(0, y+Row/2, w, y+Row/2, Color("#2a3340"));
-                Text(Motion.Labels[property], 16, y+4, active ? Accent : "#d4ddea");
-                Text(keys.Length.ToString(), Left-26, y+4, Muted, SKTextAlign.Right);
+                if (active) c.DrawRect(0, y - Row / 2, w, Row, Color("#342db59d"));
+                c.DrawLine(0, y + Row / 2, w, y + Row / 2, Color("#2a3340"));
+                Text(Motion.Labels[property], 16, y + 4, active ? Accent : "#d4ddea");
+                Text(keys.Length.ToString(), Left - 26, y + 4, Muted, SKTextAlign.Right);
                 if (keys.Length > 1)
                 {
                     float a = X(keys.Min(k => k.Time)), b = X(keys.Max(k => k.Time));
                     if (b >= Left && a <= Right)
-                        c.DrawLine(Math.Max(Left,a), y, Math.Min((float)Right,b), y, Color(active ? "#478978" : "#455672", 2));
+                        c.DrawLine(Math.Max(Left, a), y, Math.Min((float)Right, b), y, Color(active ? "#478978" : "#455672", 2));
                 }
                 foreach (var k in keys)
                 {
                     float x = X(k.Time);
-                    if (x < Left-1 || x > Right+1) continue;
-                    targets.Add(new(property, k.Id, k.Time, new(x,y)));
-                    Diamond(x,y,active ? Motion.Same(k.Time, S.Time) ? Coral : Accent : "#99acd3");
+                    if (x < Left - 1 || x > Right + 1) continue;
+                    targets.Add(new(property, k.Id, k.Time, new(x, y)));
+                    Diamond(x, y, active ? Motion.Same(k.Time, S.Time) ? Coral : Accent : "#99acd3");
                 }
             }
         }
@@ -126,11 +126,11 @@ internal sealed class Timeline(MainWindow host) : Surface(host)
             {
                 float value = low + (high - low) * i / 4;
                 c.DrawLine(Left, Y(value), (float)Right, Y(value), Color("#303948"));
-                Text(value.ToString("0.###"), Left-30, Y(value)+4, Muted, SKTextAlign.Right);
+                Text(value.ToString("0.###"), Left - 30, Y(value) + 4, Muted, SKTextAlign.Right);
             }
             using var path = new SKPath();
             path.MoveTo(Left, Y(solved.Evaluate(origin)));
-            for (float x = Left+1; x <= Right; x++) path.LineTo(x, Y(solved.Evaluate(Seconds(x))));
+            for (float x = Left + 1; x <= Right; x++) path.LineTo(x, Y(solved.Evaluate(Seconds(x))));
             p.Style = SKPaintStyle.Stroke;
             c.DrawPath(path, Color(Accent, 2));
             p.Style = SKPaintStyle.Fill;
@@ -139,7 +139,7 @@ internal sealed class Timeline(MainWindow host) : Surface(host)
                 var k = solved.Keys[i];
                 var id = curve.Keys.Single(v => v.Input == k.Input).Id;
                 float x = X(k.Input), y = Y(k.Value);
-                if (x < Left-1 || x > Right+1) continue;
+                if (x < Left - 1 || x > Right + 1) continue;
                 bool selected = Motion.Same(S.Time, k.Input);
                 void Lever(Handle side, double interval, double weight, double slope)
                 {
@@ -148,18 +148,18 @@ internal sealed class Timeline(MainWindow host) : Surface(host)
                     c.DrawCircle(point, 4.5f, Color("#f6c584"));
                     targets.Add(new(S.Property, id, k.Input, point, side, interval));
                 }
-                if (selected && i > 0 && solved.Keys[i-1].Mode == Interpolation.Cubic)
-                    Lever(Handle.In, solved.Keys[i-1].Input-k.Input, k.InWeight, k.InSlope);
-                if (selected && i+1 < solved.Keys.Count && k.Mode == Interpolation.Cubic)
-                    Lever(Handle.Out, solved.Keys[i+1].Input-k.Input, k.OutWeight, k.OutSlope);
+                if (selected && i > 0 && solved.Keys[i - 1].Mode == Interpolation.Cubic)
+                    Lever(Handle.In, solved.Keys[i - 1].Input - k.Input, k.InWeight, k.InSlope);
+                if (selected && i + 1 < solved.Keys.Count && k.Mode == Interpolation.Cubic)
+                    Lever(Handle.Out, solved.Keys[i + 1].Input - k.Input, k.OutWeight, k.OutSlope);
                 Diamond(x, y, selected ? Coral : Accent);
-                targets.Add(new(S.Property, id, k.Input, new(x,y)));
+                targets.Add(new(S.Property, id, k.Input, new(x, y)));
             }
         }
         else Text("숫자 속성에 키를 추가한 뒤 곡선을 편집하세요.", Left + 20, Top + 44);
 
         float cursor = X(S.Time);
-        if (cursor >= Left-1 && cursor <= Right+1)
+        if (cursor >= Left - 1 && cursor <= Right + 1)
         {
             c.DrawLine(cursor, 20, cursor, h, Color(Coral, 1.4f));
             c.DrawRoundRect(cursor - 19, 1, 38, 22, 4, 4, Color(Coral));
@@ -171,7 +171,7 @@ internal sealed class Timeline(MainWindow host) : Surface(host)
             float y = Graph ? (float)point.Y : drag.Point.Y;
             c.DrawLine(drag.Point.X, drag.Point.Y, x, y, Color("#fff3c7"));
             Diamond(x, y, "#fff3c7");
-            Text($"{Math.Round(S.Snap(Seconds(x))*S.Fps)} f" + (Graph ? $"   {Value(y):0.###}" : ""), x-8, y-14, "#fff3c7", SKTextAlign.Right);
+            Text($"{Math.Round(S.Snap(Seconds(x)) * S.Fps)} f" + (Graph ? $"   {Value(y):0.###}" : ""), x - 8, y - 14, "#fff3c7", SKTextAlign.Right);
         }
     }
 
@@ -179,14 +179,14 @@ internal sealed class Timeline(MainWindow host) : Surface(host)
     {
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         var point = e.GetPosition(this);
-        if (point.X < Left-10)
+        if (point.X < Left - 10)
         {
-            int i = (int)Math.Floor((point.Y-Top) / Row);
+            int i = (int)Math.Floor((point.Y - Top) / Row);
             if (i >= 0 && i < rows.Count) { S.Property = rows[i]; Host.Refresh(); }
             return;
         }
         drag = targets.Where(k => Math.Abs(k.Point.X - point.X) <= 8 && Math.Abs(k.Point.Y - point.Y) <= 8)
-            .MinBy(k => Math.Pow(k.Point.X-point.X, 2) + Math.Pow(k.Point.Y-point.Y, 2));
+            .MinBy(k => Math.Pow(k.Point.X - point.X, 2) + Math.Pow(k.Point.Y - point.Y, 2));
         scrubbing = drag == null;
         if (drag != null) S.Property = drag.Property;
         S.Seek(drag?.Time ?? S.Snap(Seconds(point.X)));
@@ -203,7 +203,7 @@ internal sealed class Timeline(MainWindow host) : Surface(host)
             S.Seek(S.Snap(Seconds(point.X)));
             Host.Sample();
         }
-        if (drag != null && (Math.Abs(point.X-drag.Point.X) > 3 || Math.Abs(point.Y-drag.Point.Y) > 3))
+        if (drag != null && (Math.Abs(point.X - drag.Point.X) > 3 || Math.Abs(point.Y - drag.Point.Y) > 3))
         {
             ghost = point;
             InvalidateVisual();
@@ -221,7 +221,7 @@ internal sealed class Timeline(MainWindow host) : Surface(host)
             if (key.Handle is { } handle)
             {
                 double weight = Math.Clamp((Seconds(end.X) - key.Time) / key.Interval, .01, 1);
-                S.EditKey(k => k.SetHandle(handle, (Value(end.Y)-k.Value) / (weight * key.Interval), weight));
+                S.EditKey(k => k.SetHandle(handle, (Value(end.Y) - k.Value) / (weight * key.Interval), weight));
             }
             else
             {

@@ -10,6 +10,13 @@
 
 [저작 및 변환 가이드](docs/AUTHORING.md) · [구현 계획과 도구 경계](docs/PLAN.md) · [평가 및 파일 계약](docs/CONTRACT.md) · [자동 검증](tests/Ked.Animation.Core.Tests)
 
+## Motion Studio에서 편집
+
+[Motion Studio 0.1.0](docs/STUDIO.md)은 팝업, 컷인 창, 이모지와 전환을 만드는 독립 편집기다. 저장소 루트에서 `dotnet run --project src/Ked.Animation.Studio`로 실행하거나 GitHub Actions의 Motion Studio 작업에서 Windows x64 ZIP을 받는다. 예제의 여우 이모지를 움직이고 키 시트와 곡선 창에서 타이밍을 수정해 볼 수 있다.
+
+- 편집 파일은 PNG와 편집 문서를 포함한 .kedmotion이다.
+- Unity 내보내기는 실행 타임라인과 PNG를 .motion.json 한 파일에 담는다. 어댑터 0.3.1의 KedMotionSource에 연결한다. 기존 KedAnimationPlayer의 Animation Json에는 코어 전용 JSON을 사용한다.
+
 ## Unity에서 실행
 
 Unity 6000.3.16f1로 저장소 루트를 연 다음 [KedAnimationDemo.unity](Assets/Scenes/KedAnimationDemo.unity)를 열고 Play를 누른다. 6초 동안 티켓 팝업, 이모지 교체, 사각 마스크 컷인, 셰이더 전환을 확인할 수 있다. HOLD AT COVER를 켜면 2.85초에서 멈추며 PLAY로 재개한다.
@@ -97,4 +104,4 @@ binding.Restore();     // scale = 2, angle = 20
 
 ## 적용 범위
 
-기존 CharacterRig 도구는 Unity가 정한 계층과 컨트롤러 위의 모션 편집을 유지한다. 별도 연출 도구는 그림·그룹·피벗을 편집해 팝업, 컷인 외곽, 이모지, 전환을 만든다. Unity 어댑터는 UGUI 계층 생성과 렌더링을 담당한다. 기존 대본, 이미지 로드와 장면 교체는 호스트가 맡는다. 독립 저작 도구 UI 및 런처 연동은 후속 작업이다.
+기존 CharacterRig 도구는 Unity가 정한 계층과 컨트롤러 위의 모션 편집을 유지한다. 별도 연출 도구는 그림·그룹·피벗을 편집해 팝업, 컷인 외곽, 이모지, 전환을 만든다. Unity 어댑터는 UGUI 계층 생성과 렌더링을 담당한다. 기존 대본, 이미지 로드와 장면 교체는 호스트가 맡는다. 기존 이모지 자산 이전과 런처 연동은 후속 작업이다.

@@ -11,13 +11,29 @@ internal static class Motion
     public const string Solid = "$solid";
     public static readonly Dictionary<string, string> Labels = new()
     {
-        ["position.x"] = "위치 X", ["position.y"] = "위치 Y", ["rotation.z"] = "회전 Z",
-        ["scale.x"] = "배율 X", ["scale.y"] = "배율 Y", ["opacity"] = "불투명도",
-        ["pivot.x"] = "피벗 X", ["pivot.y"] = "피벗 Y", ["size.x"] = "너비", ["size.y"] = "높이",
-        ["drawOrder"] = "표시 순서", ["mask"] = "자식 마스크", ["shader.wipe"] = "와이프",
-        ["color.r"] = "빨강", ["color.g"] = "초록", ["color.b"] = "파랑", ["color.a"] = "알파",
-        ["position.z"] = "위치 Z", ["rotation.x"] = "회전 X", ["rotation.y"] = "회전 Y",
-        ["scale.z"] = "배율 Z", ["pivot.z"] = "피벗 Z", ["sprite"] = "이미지"
+        ["position.x"] = "위치 X",
+        ["position.y"] = "위치 Y",
+        ["rotation.z"] = "회전 Z",
+        ["scale.x"] = "배율 X",
+        ["scale.y"] = "배율 Y",
+        ["opacity"] = "불투명도",
+        ["pivot.x"] = "피벗 X",
+        ["pivot.y"] = "피벗 Y",
+        ["size.x"] = "너비",
+        ["size.y"] = "높이",
+        ["drawOrder"] = "표시 순서",
+        ["mask"] = "자식 마스크",
+        ["shader.wipe"] = "와이프",
+        ["color.r"] = "빨강",
+        ["color.g"] = "초록",
+        ["color.b"] = "파랑",
+        ["color.a"] = "알파",
+        ["position.z"] = "위치 Z",
+        ["rotation.x"] = "회전 X",
+        ["rotation.y"] = "회전 Y",
+        ["scale.z"] = "배율 Z",
+        ["pivot.z"] = "피벗 Z",
+        ["sprite"] = "이미지"
     };
 
     public static NodeDocument Node(string name, string? sprite = null, float width = 480, float height = 270)
@@ -56,11 +72,17 @@ internal static class Motion
             p.Targets.Count != 0 || p.Mask != null || p.Mode != null || p.SourceIn != 0 || p.SourceOut != null ||
             p.Playback != PlaybackMode.Once || d.Rules.Count != 0 ||
             d.Clips[0].Tracks.Any(t => t.Mode != MixMode.Override) ||
-            d.Clips[0].Markers.Count(m => m.Name == "end" && m.Time == d.Clips[0].Duration) != 1 ||
+            d.Clips[0].Markers.Count(m => m.Name == "end") != 1 ||
+            !d.Clips[0].Markers.Any(m => m.Name == "end" && m.Time == d.Clips[0].Duration) ||
             d.FramesPerSecond is < 1 or > 240 || d.Clips[0].Duration > 3600)
             throw new InvalidDataException("지원하는 Studio 타임라인 형식이 아닙니다. 길이는 최대 1시간, FPS는 1~240입니다.");
+        // The view walks the hierarchy recursively. Check nesting before any window is built.
+        var parents = d.Nodes.ToDictionary(n => n.Id, n => n.ParentId);
         foreach (var node in d.Nodes)
         {
+            int depth = 0;
+            for (string? id = node.ParentId; id != null; id = parents[id])
+                if (++depth > 128) throw new ArgumentException("부모 순환 또는 128단계보다 깊은 계층입니다.");
             if (string.IsNullOrWhiteSpace(node.Name) || node.Rest.ContainsKey("shader.wipe") && !node.Rest.ContainsKey("sprite"))
                 throw new InvalidDataException("노드 이름 또는 와이프 대상을 확인하세요.");
             foreach (var (key, value) in node.Rest)
@@ -103,9 +125,11 @@ internal static class Motion
             if (existing != null) existing.Value = value.Number!.Value;
             else curve.Keys.Add(new EditableKey
             {
-                Input = time, Value = value.Number!.Value,
+                Input = time,
+                Value = value.Number!.Value,
                 Interpolation = property == "mask" ? Interpolation.Step : Interpolation.Cubic,
-                InMode = TangentMode.Clamped, OutMode = TangentMode.Clamped
+                InMode = TangentMode.Clamped,
+                OutMode = TangentMode.Clamped
             });
             curve.Keys.Sort((a, b) => a.Input.CompareTo(b.Input));
         }

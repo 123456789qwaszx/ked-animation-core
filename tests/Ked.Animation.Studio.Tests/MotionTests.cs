@@ -48,7 +48,7 @@ public sealed class MotionTests
         }
         Assert.That(sprites.Count, Is.EqualTo(5));
         var hits = new List<MarkerHit>();
-        runtime.CollectMarkers(0,4,hits);
+        runtime.CollectMarkers(0, 4, hits);
         Assert.That(hits.Select(h => h.Marker.Name), Is.EqualTo(new[] { "covered", "release", "end" }));
     }
 

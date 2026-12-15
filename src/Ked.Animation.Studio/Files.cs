@@ -79,6 +79,52 @@ internal sealed partial class MainWindow
         catch (Exception ex) { Notify(ex.Message, true); }
     }
 
+    private async Task PickSprite()
+    {
+        Session.Player.Pause();
+        Sample();
+        var thumbnails = new List<Avalonia.Media.Imaging.Bitmap>();
+        try
+        {
+            var window = new Window
+            {
+                Title = "그림 선택",
+                Width = 540,
+                Height = 400,
+                FontFamily = FontFamily,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner
+            };
+            var grid = new WrapPanel();
+            foreach (var id in Session.Pictures.Ids.Prepend(Motion.Solid))
+            {
+                var button = Btn("", () => window.Close(id), id == Motion.Solid ? "단색" : id);
+                button.Width = 112;
+                button.Height = 98;
+                button.Margin = new Thickness(3);
+                Highlight(button, id == Session.Sprite);
+                if (id == Motion.Solid) button.Content = "단색";
+                else
+                {
+                    var picture = Session.Pictures[id];
+                    using var stream = new MemoryStream(picture.Png);
+                    var thumb = picture.Bitmap.Width >= picture.Bitmap.Height
+                        ? Avalonia.Media.Imaging.Bitmap.DecodeToWidth(stream, 128)
+                        : Avalonia.Media.Imaging.Bitmap.DecodeToHeight(stream, 128);
+                    thumbnails.Add(thumb);
+                    var image = new Image { Source = thumb, Width = 90, Height = 64 };
+                    button.Content = Rows("66,18", image,
+                        Label($"{picture.Bitmap.Width} × {picture.Bitmap.Height}", Quiet, 11));
+                }
+                grid.Children.Add(button);
+            }
+            window.Content = Box(Rows("34,*", Label("그림을 고르면 현재 이미지가 바뀝니다."), new ScrollViewer { Content = grid }), SurfaceColor, 16, 8);
+            var selected = await window.ShowDialog<string?>(this);
+            if (selected != null) Change(() => Session.Set("sprite", selected));
+        }
+        catch (Exception ex) { Notify(ex.Message, true); }
+        finally { foreach (var thumb in thumbnails) thumb.Dispose(); }
+    }
+
     private async Task Import(bool replace)
     {
         try
@@ -129,8 +175,12 @@ internal sealed partial class MainWindow
         {
             var dialog = new Window
             {
-                Title = "KED Motion Studio", Width = 440, Height = 160, CanResize = false,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner, FontFamily = FontFamily
+                Title = "KED Motion Studio",
+                Width = 440,
+                Height = 160,
+                CanResize = false,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                FontFamily = FontFamily
             };
             dialog.Content = Box(Rows("*,52", Label("변경 사항을 저장하시겠습니까?", Ink, 16, true),
                 Across(Btn("저장", () => dialog.Close(1), null, Accent, Deep),
@@ -143,7 +193,9 @@ internal sealed partial class MainWindow
 
     private async void ClosingWindow(object? sender, WindowClosingEventArgs e)
     {
-        if (allowClose || !Session.Dirty) return;
+        if (allowClose) return;
+        if (FocusManager?.GetFocusedElement() is TextBox) stage.Focus();
+        if (!Session.Dirty) return;
         e.Cancel = true;
         if (!await MayLeave()) return;
         allowClose = true;

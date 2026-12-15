@@ -1,6 +1,12 @@
-# KED Animation Unity 0.3.0
+# KED Animation Unity 0.3.1
 
 Unity 6000.3.16f1, URP 17.3, UGUI 2.0을 사용한 연출 재생 프로젝트다. 코어는 .NET Standard 2.1을 유지한다. 데모만 Input System 1.19.0을 사용한다.
+
+## Motion Studio에서 내보낸 파일
+
+KedMotionSource는 .motion.json의 ked-motion/1 묶음을 읽는다. 1600 × 900 기준 Canvas 아래 새 빈 RectTransform에 컴포넌트를 추가한다. Motion 필드에는 .motion.json을 넣고 와이프를 사용하는 경우 Wipe Shader에 패키지의 KedWipe.shader를 지정한다. 자동으로 함께 붙는 KedAnimationPlayer의 Animation Json은 비워 둔다. 이 컴포넌트는 별도 슬롯 지정 없이 번들에 포함된 PNG로 텍스처와 스프라이트를 만든다.
+
+동적으로 바꾸려면 `source.Load(json, wipeShader, play: true)`를 호출한다. 교체 성공 후 이전 번들의 리소스를 해제한다. 실패 시 이전 플레이어와 그림을 유지한다. 호스트가 스프라이트를 직접 관리하는 기존 경로에는 KedAnimationPlayer.Load를 사용한다. 두 형식의 JSON을 구분한다. 소스가 없는 실행 프로젝트의 코드 경로에는 저작 라이브러리가 필요 없다.
 
 ## 1. 장면 실행
 

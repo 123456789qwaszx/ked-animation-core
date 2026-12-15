@@ -17,6 +17,7 @@ internal sealed class Picture(byte[] png, SKBitmap bitmap) : IDisposable
 internal sealed class PictureBank : IDisposable
 {
     private readonly Dictionary<string, Picture> pictures = [];
+    public IEnumerable<string> Ids => pictures.Keys;
     public Picture this[string id] => pictures[id];
     public const int Limit = 64 * 1024 * 1024;
 
@@ -35,6 +36,7 @@ internal sealed class PictureBank : IDisposable
             bitmap.Dispose();
             throw new InvalidDataException("PNG 데이터를 읽지 못했습니다.");
         }
+        bitmap.SetImmutable();
         pictures.Add(id, new Picture(bytes, bitmap));
         return id;
     }

@@ -132,8 +132,8 @@ internal sealed class Stage(MainWindow host) : Surface(host)
         var pivot = selected.MapPoint(S.Number("pivot.x"), -S.Number("pivot.y"));
         pen.Style = SKPaintStyle.Stroke;
         c.DrawCircle(pivot, 5 / scale, pen);
-        c.DrawLine(pivot.X-8/scale, pivot.Y, pivot.X+8/scale, pivot.Y, pen);
-        c.DrawLine(pivot.X, pivot.Y-8/scale, pivot.X, pivot.Y+8/scale, pen);
+        c.DrawLine(pivot.X - 8 / scale, pivot.Y, pivot.X + 8 / scale, pivot.Y, pen);
+        c.DrawLine(pivot.X, pivot.Y - 8 / scale, pivot.X, pivot.Y + 8 / scale, pen);
     }
 
     private static SKPath Wipe(SKRect r, float coverage)
@@ -162,7 +162,7 @@ internal sealed class Stage(MainWindow host) : Surface(host)
         var local = (p - new Point(Bounds.Width / 2, Bounds.Height / 2)) / scale;
         var hit = hits.FindLast(h => Contains(h, new((float)local.X, (float)local.Y)));
         if (hit == null) return;
-        S.Seek(S.Snap(S.Time));
+        if (S.Player.Playing) S.Seek(S.Snap(S.Time));
         S.Select(hit.Id);
         Host.Refresh();
         if (!Matrix3x2.Invert(ParentPlane(), out inverse)) return;

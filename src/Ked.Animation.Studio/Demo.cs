@@ -31,8 +31,8 @@ internal static class Demo
         var caption = Motion.Node("우편 소인", Picture(1128, 80, Caption), 1128, 80);
         caption.ParentId = card.Id;
         caption.Rest["position.y"] = -250;
-        var smile = Picture(280, 280, c => Cat(c, false));
-        var wink = Picture(280, 280, c => Cat(c, true));
+        var smile = Picture(280, 280, c => Fox(c, false));
+        var wink = Picture(280, 280, c => Fox(c, true));
         var cat = Motion.Node("여우 이모지", smile, 290, 290);
         cat.ParentId = card.Id;
         cat.Rest["position.x"] = 510;
@@ -105,11 +105,11 @@ internal static class Demo
             float x = random.Next(1600), y = random.Next(900);
             if (i % 11 != 0) c.DrawCircle(x, y, random.Next(1, 4) * .72f, ink);
             else
-                Polygon(c, ink, x-10,y, x-2,y-2, x,y-14, x+2,y-2, x+10,y, x+2,y+2, x,y+14, x-2,y+2);
+                Polygon(c, ink, x - 10, y, x - 2, y - 2, x, y - 14, x + 2, y - 2, x + 10, y, x + 2, y + 2, x, y + 14, x - 2, y + 2);
         }
         ink.Color = SKColor.Parse("#e699ae");
         ink.StrokeWidth = 2;
-        foreach (int x in new[] { 340, 358, 1440 }) c.DrawLine(x, 24, x-219, 168, ink);
+        foreach (int x in new[] { 340, 358, 1440 }) c.DrawLine(x, 24, x - 219, 168, ink);
     }
 
     private static void Sunset(SKCanvas c)
@@ -124,13 +124,13 @@ internal static class Demo
         for (int i = 0; i < 23; i++)
             c.DrawRoundRect(random.Next(1400), random.Next(28, 177), random.Next(35, 280), random.Next(2, 8), 4, 4, ink);
         ink.Color = SKColor.Parse("#c85b68");
-        Polygon(c, ink, 0,308, 0,208, 240,115, 293,153, 376,97, 480,194, 540,173, 735,290, 857,306, 958,245, 1042,193, 1137,221, 1292,93, 1440,168, 1440,308);
+        Polygon(c, ink, 0, 308, 0, 208, 240, 115, 293, 153, 376, 97, 480, 194, 540, 173, 735, 290, 857, 306, 958, 245, 1042, 193, 1137, 221, 1292, 93, 1440, 168, 1440, 308);
         ink.Color = SKColor.Parse("#824375");
-        Polygon(c, ink, 0,335, 0,154, 200,132, 348,233, 402,209, 506,247, 637,316, 734,335);
-        Polygon(c, ink, 906,315, 1060,258, 1108,264, 1160,213, 1230,225, 1440,146, 1440,315);
+        Polygon(c, ink, 0, 335, 0, 154, 200, 132, 348, 233, 402, 209, 506, 247, 637, 316, 734, 335);
+        Polygon(c, ink, 906, 315, 1060, 258, 1108, 264, 1160, 213, 1230, 225, 1440, 146, 1440, 315);
         ink.Color = SKColor.Parse("#472e61");
-        Polygon(c, ink, 0,424, 0,192, 298,300, 396,319, 562,359, 322,364);
-        Polygon(c, ink, 971,361, 1254,280, 1440,276, 1440,437, 1262,374);
+        Polygon(c, ink, 0, 424, 0, 192, 298, 300, 396, 319, 562, 359, 322, 364);
+        Polygon(c, ink, 971, 361, 1254, 280, 1440, 276, 1440, 437, 1262, 374);
         ink.Color = SKColor.Parse("#251d45");
         for (int i = 0; i < 145; i++)
         {
@@ -139,12 +139,12 @@ internal static class Demo
             for (int b = 0; b < 3; b++)
             {
                 float y = floor - h * (1 - b * .26f), w = h * (.10f + .035f * b);
-                Polygon(c, ink, x, y, x+w, y+h*.61f, x-w, y+h*.61f);
+                Polygon(c, ink, x, y, x + w, y + h * .61f, x - w, y + h * .61f);
             }
         }
-        Polygon(c, ink, 0,350, 805,543, 1440,376, 1440,520, 0,520);
-        foreach (var (x,y) in new[] { (625,97), (661,115), (697,79), (708,137) })
-            Polygon(c, ink, x-15,y-7, x,y-1, x+14,y-12, x,y+5);
+        Polygon(c, ink, 0, 350, 805, 543, 1440, 376, 1440, 520, 0, 520);
+        foreach (var (x, y) in new[] { (625, 97), (661, 115), (697, 79), (708, 137) })
+            Polygon(c, ink, x - 15, y - 7, x, y - 1, x + 14, y - 12, x, y + 5);
     }
 
     private static void Caption(SKCanvas c)
@@ -159,41 +159,41 @@ internal static class Demo
         {
             ink.Color = SKColor.Parse(i % 2 == 0 ? "#df694d" : "#3c416a");
             int x = 881 + i * 30;
-            Polygon(c, ink, x,51, x+13,22, x+31,22, x+18,51);
+            Polygon(c, ink, x, 51, x + 13, 22, x + 31, 22, x + 18, 51);
         }
     }
 
-    private static void Cat(SKCanvas c, bool wink)
+    private static void Fox(SKCanvas c, bool wink)
     {
         using var ink = Paint("#fff4d6");
         c.DrawCircle(140, 140, 135, ink);
         ink.Color = SKColor.Parse("#224461");
-        c.DrawCircle(140,140,124,ink);
+        c.DrawCircle(140, 140, 124, ink);
         ink.Color = SKColor.Parse("#64ccc4");
-        c.DrawCircle(140,140,117,ink);
+        c.DrawCircle(140, 140, 117, ink);
         ink.Color = SKColor.Parse("#ff903f");
-        Polygon(c, ink, 37,154, 52,33, 117,80, 162,80, 227,33, 243,154);
-        c.DrawOval(140,154,104,82,ink);
+        Polygon(c, ink, 37, 154, 52, 33, 117, 80, 162, 80, 227, 33, 243, 154);
+        c.DrawOval(140, 154, 104, 82, ink);
         ink.Color = SKColor.Parse("#fff2d6");
-        Polygon(c, ink, 33,150, 84,154, 140,183, 195,154, 247,150, 221,211, 140,248, 59,211);
+        Polygon(c, ink, 33, 150, 84, 154, 140, 183, 195, 154, 247, 150, 221, 211, 140, 248, 59, 211);
         ink.Color = SKColor.Parse("#64314a");
-        Polygon(c, ink, 63,90, 65,59, 90,83);
-        Polygon(c, ink, 215,90, 213,59, 189,83);
-        c.DrawOval(140,166,14,10,ink);
-        c.DrawOval(97,132,10,15,ink);
-        if (!wink) c.DrawOval(183,132,10,15,ink);
-        else Polygon(c, ink, 166,134, 197,118, 197,129, 182,133, 197,139, 197,147);
+        Polygon(c, ink, 63, 90, 65, 59, 90, 83);
+        Polygon(c, ink, 215, 90, 213, 59, 189, 83);
+        c.DrawOval(140, 166, 14, 10, ink);
+        c.DrawOval(97, 132, 10, 15, ink);
+        if (!wink) c.DrawOval(183, 132, 10, 15, ink);
+        else Polygon(c, ink, 166, 134, 197, 118, 197, 129, 182, 133, 197, 139, 197, 147);
         ink.Style = SKPaintStyle.Stroke;
         ink.StrokeCap = SKStrokeCap.Round;
         ink.StrokeWidth = 6;
         using var path = new SKPath();
-        path.MoveTo(119,180);
-        path.QuadTo(126,198,140,179);
-        path.QuadTo(154,198,161,180);
-        c.DrawPath(path,ink);
+        path.MoveTo(119, 180);
+        path.QuadTo(126, 198, 140, 179);
+        path.QuadTo(154, 198, 161, 180);
+        c.DrawPath(path, ink);
         ink.Style = SKPaintStyle.Fill;
         ink.Color = SKColor.Parse("#f47764");
-        c.DrawOval(77,155,16,8,ink);
-        c.DrawOval(203,155,16,8,ink);
+        c.DrawOval(77, 155, 16, 8, ink);
+        c.DrawOval(203, 155, 16, 8, ink);
     }
 }

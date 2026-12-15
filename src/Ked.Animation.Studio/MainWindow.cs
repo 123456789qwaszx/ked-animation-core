@@ -20,6 +20,7 @@ internal sealed partial class MainWindow : Window
     private readonly TextBlock file = Label("", Quiet, 12);
     private readonly TextBlock time = Label("", Accent, 14, true);
     private readonly TextBlock target = Label("", Ink, 13, true);
+    private readonly StackPanel timing = new() { Spacing = 4 };
     private readonly StackPanel nodes = new() { Spacing = 3 };
     private readonly StackPanel inspector = new() { Spacing = 5 };
     private readonly Button undo, redo, play, loop, sheet, graph, auto, guides;
@@ -58,9 +59,9 @@ internal sealed partial class MainWindow : Window
         var add = Across(Btn("+ PNG", () => _ = Import(false), "그림을 새 노드로 가져오기", Active, Accent),
             Btn("단색", () => Change(() => Session.Add(Motion.Node("단색", Motion.Solid)))),
             Btn("그룹", () => Change(() => Session.Add(Motion.Node("그룹")))));
-        var scene = Rows("39,36,*,40", Line("*,Auto", Label("장면 계층", Ink, 14, true), Btn("전환 추가", AddWipe)), add,
-            new ScrollViewer { Content = nodes, Margin = new Thickness(0,6) },
-            Line("*,6,*", Btn("복제", CopyNode), new Border(), Btn("노드 삭제", () => Change(() => Session.Edit(d => Motion.RemoveNode(d, Session.NodeId))), "선택 노드와 해당 키 삭제")));
+        var scene = Rows("39,36,*,40,Auto", Line("*,Auto", Label("장면 계층", Ink, 14, true), Btn("전환 추가", AddWipe)), add,
+            new ScrollViewer { Content = nodes, Margin = new Thickness(0, 6) },
+            Line("*,6,*", Btn("복제", CopyNode), new Border(), Btn("노드 삭제", () => Change(() => Session.Edit(d => Motion.RemoveNode(d, Session.NodeId))), "선택 노드와 해당 키 삭제")), timing);
         var viewport = Rows("38,*", Box(Line("*,Auto", target,
             Across(Label("1600 × 900   ", Quiet, 12), guides, Btn("화면 맞춤", stage.Fit))), Deep), stage);
         var transport = Line("Auto,*,Auto",
@@ -69,16 +70,27 @@ internal sealed partial class MainWindow : Window
                 play, Btn("▶", () => Step(1), "한 프레임 뒤"), loop, auto, Btn("◇   키", Keyframe, "현재 속성 키 추가 또는 삭제   K")));
         var timelineArea = Rows("44,36,*", Box(transport), Box(Line("160,*,Auto", Label("키 속성", Quiet, 12), keyTools, Label("휠 확대    Shift + 휠 이동", Quiet, 11)), Deep), timeline);
         var workspace = Rows("*,5,0.62*", Line("212,2,*", Box(scene, SurfaceColor, 10, 6), new Border(), viewport),
-            new GridSplitter { Background = Brush("#343D4B"), ResizeDirection = GridResizeDirection.Rows,
-                HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch }, timelineArea);
+            new GridSplitter
+            {
+                Background = Brush("#343D4B"),
+                ResizeDirection = GridResizeDirection.Rows,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Stretch
+            }, timelineArea);
         workspace.RowDefinitions[0].MinHeight = 300;
         workspace.RowDefinitions[2].MinHeight = 188;
         var properties = Rows("42,*", Box(Label("속성 편집", Ink, 14, true)), Box(new ScrollViewer { Content = inspector }, SurfaceColor, 12, 4));
         Content = Rows("56,2,*,29", Box(top, SurfaceColor, 16), new Border(), Line("*,2,274", workspace, new Border(), properties),
             Box(Line("*,Auto", status, Label("Space   재생     ←  →   프레임     K   키     Ctrl Z   취소", Quiet, 11)), Deep));
 
-        timer.Tick += (_, _) => Advance();
-        timer.Start();
+        AddHandler(KeyDownEvent, Shortcut, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        timer.Tick += (_, _) =>
+        {
+            if (!Session.Player.Playing) return;
+            var delta = watch.Elapsed.TotalSeconds;
+            watch.Restart();
+            Advance(delta);
+        };
         Closing += ClosingWindow;
         Closed += (_, _) => { timer.Stop(); Session.Dispose(); };
         Refresh();
@@ -96,7 +108,7 @@ internal sealed partial class MainWindow : Window
         Session.Edit(d =>
         {
             d.Nodes.Add(wipe);
-            foreach (var (t, value) in new[] { (0d,0f), (.4,1f), (.6,1f), (1d,0f) })
+            foreach (var (t, value) in new[] { (0d, 0f), (.4, 1f), (.6, 1f), (1d, 0f) })
                 Motion.Set(d, wipe.Id, "shader.wipe", d.Clips[0].Duration * t, value, true);
             if (d.Clips[0].Markers.All(m => m.Name is not ("covered" or "release")))
             {
@@ -150,10 +162,23 @@ internal sealed partial class MainWindow : Window
 
     public void Refresh()
     {
+        RefreshTitle();
+        BuildHierarchy();
+        BuildInspector();
+        ShowKeyTools();
+        Sample();
+    }
+
+    private void RefreshTitle()
+    {
         file.Text = (Session.Dirty ? "●  " : "") + name;
         Title = file.Text + "    ·    KED Motion Studio";
         undo.IsEnabled = Session.CanUndo;
         redo.IsEnabled = Session.CanRedo;
+    }
+
+    private void BuildHierarchy()
+    {
         nodes.Children.Clear();
         void Tree(string? parent, int depth)
         {
@@ -171,7 +196,7 @@ internal sealed partial class MainWindow : Window
                 bool selected = n.Id == Session.NodeId;
                 b.Background = Brush(selected ? Active : SurfaceColor);
                 b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                b.Padding = new Thickness(8 + 12 * Math.Min(6,depth), 0, 8, 0);
+                b.Padding = new Thickness(8 + 12 * Math.Min(6, depth), 0, 8, 0);
                 b.Content = Line("22,*,Auto", Label(icon, selected ? Accent : Quiet), Label(n.Name, selected ? Accent : Ink),
                     Label(count > 0 ? count.ToString() : "", Quiet, 11));
                 nodes.Children.Add(b);
@@ -179,15 +204,12 @@ internal sealed partial class MainWindow : Window
             }
         }
         Tree(null, 0);
-        BuildInspector();
-        ShowKeyTools();
-        Sample();
     }
 
     public void Sample()
     {
         var s = Session;
-        time.Text = $"{Math.Round(s.Time*s.Fps):000} / {Math.Round(s.Duration*s.Fps)} f    ·    {s.Time:0.000} s    ·    {s.Fps} fps";
+        time.Text = $"{Math.Round(s.Time * s.Fps):000} / {Math.Round(s.Duration * s.Fps)} f    ·    {s.Time:0.000} s    ·    {s.Fps} fps";
         target.Text = s.Selected.Name + "    /    " + Motion.Labels[s.Property];
         play.Content = s.Player.Playing ? "Ⅱ  정지" : "▶  재생";
         Highlight(loop, repeat);
@@ -210,31 +232,42 @@ internal sealed partial class MainWindow : Window
         if (p.Time >= p.Duration) p.Restart();
         else p.Play();
         watch.Restart();
+        ShowKeyTools();
         Sample();
     }
 
-    private void Advance()
+    internal void StartClock() => timer.Start();
+
+    internal void Advance(double delta)
     {
         var p = Session.Player;
         if (!p.Playing) return;
-        var delta = watch.Elapsed.TotalSeconds;
-        watch.Restart();
         hits.Clear();
         try
         {
+            double before = p.Time;
             p.Advance(delta, hits);
             if (hits.Count > 0) Notify("마커   ·   " + string.Join("   ", hits.Select(h => h.Marker.Name)));
-            if (!p.Playing && repeat) p.Restart();
+            if (!p.Playing && repeat)
+            {
+                double extra = (before + delta) % p.Duration;
+                p.Restart();
+                p.Seek(extra);
+            }
             if (!p.Playing) Refresh();
             else Sample();
         }
         catch (Exception ex) { p.Pause(); Notify(ex.Message, true); }
     }
 
-    protected override void OnKeyDown(KeyEventArgs e)
+    private void Shortcut(object? sender, KeyEventArgs e)
     {
-        base.OnKeyDown(e);
-        if (e.Handled || FocusManager?.GetFocusedElement() is TextBox) return;
+        if (e.Handled || FocusManager?.GetFocusedElement() is ComboBox { IsDropDownOpen: true }) return;
+        if (FocusManager?.GetFocusedElement() is TextBox)
+        {
+            if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.Key is not (Key.S or Key.E or Key.O or Key.N)) return;
+            stage.Focus();
+        }
         if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
         {
             switch (e.Key)
@@ -249,16 +282,16 @@ internal sealed partial class MainWindow : Window
             }
         }
         else switch (e.Key)
-        {
-            case Key.Space: TogglePlay(); break;
-            case Key.Left: Step(-1); break;
-            case Key.Right: Step(1); break;
-            case Key.Home: Jump(0); break;
-            case Key.End: Jump(Session.Duration); break;
-            case Key.K: Keyframe(); break;
-            case Key.Delete when Session.Keyed: Keyframe(); break;
-            default: return;
-        }
+            {
+                case Key.Space: TogglePlay(); break;
+                case Key.Left: Step(-1); break;
+                case Key.Right: Step(1); break;
+                case Key.Home: Jump(0); break;
+                case Key.End: Jump(Session.Duration); break;
+                case Key.K: Keyframe(); break;
+                case Key.Delete when Session.Keyed: Keyframe(); break;
+                default: return;
+            }
         e.Handled = true;
     }
 }
