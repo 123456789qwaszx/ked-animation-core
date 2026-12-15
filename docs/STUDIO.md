@@ -2,6 +2,8 @@
 
 PNG와 단색, 그룹을 배치해 팝업, 컷인 창, 이모지, 전환을 만드는 Windows x64용 편집기다. 좌표 기준은 1600 × 900이다. 원점은 가운데, X는 오른쪽, Y는 위쪽이다. 애니메이션 코어와 저작 라이브러리를 직접 참조한다.
 
+[기능별 검수 기준과 알려진 문제](https://github.com/123456789qwaszx/ked-animation-core/blob/feat/animation-core/docs/STUDIO-ACCEPTANCE.md)에서 0.3.0의 확인 범위를 볼 수 있다. 푸시에서 트윈으로 돌아갈 때는 표시와 다른 값이 기록될 수 있다.
+
 ## Golden Hour로 시작하기
 
 1. Windows x64 ZIP을 풀고 `Ked.Animation.Studio.exe`를 실행한다. .NET은 실행 파일에 포함되어 있다. 예제는 여우가 착지하는 24프레임에서 열린다.
