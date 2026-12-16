@@ -200,7 +200,13 @@ internal sealed partial class Session : IDisposable
                 if (value.Number is { } number) dragPose[new(node.Id, property)] = number;
         foreach (var track in copy.Clips[0].Tracks)
             if (track.Curve is { } curve && Includes(track.Channel.Node))
-                dragPose[new(track.Channel.Node, track.Channel.Property)] = curve.Build().Evaluate(Time);
+            {
+                // Pose gestures only write keys at the cursor. Untouched tracks already have the correct sample.
+                var key = curve.Keys.Find(k => Motion.Same(k.Input, Time));
+                dragPose[new(track.Channel.Node, track.Channel.Property)] = key == null
+                    ? Original(track.Channel.Node, track.Channel.Property)
+                    : key.Input == Time ? key.Value : curve.Build().Evaluate(Time);
+            }
         dragPlayer.Seek(Time, dragPose);
         draft = copy;
         preview = dragPlayer;

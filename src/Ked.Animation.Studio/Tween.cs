@@ -25,7 +25,7 @@ internal sealed partial class Session
             double b = times.Where(t => t > Time + 1e-8).DefaultIfEmpty(double.NaN).Min();
             var ch = track.Channel;
             if (mode != TweenMode.Default && (double.IsNaN(a) || mode != TweenMode.Hold && double.IsNaN(b))) continue;
-            var curve = track.Curve!.Build();
+            var curve = player.Asset[AdjustmentId ?? Document.Clips[0].Id][new(ch.Node, ch.Property)].Curve!;
             double current = curve.Evaluate(Time);
             double left = double.IsNaN(a) ? current : curve.Evaluate(a);
             double right = double.IsNaN(b) ? current : curve.Evaluate(b);

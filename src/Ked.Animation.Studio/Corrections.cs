@@ -141,32 +141,69 @@ internal sealed partial class Session
     private void PreviewMix(Action<AnimationDocument> change)
     {
         RequireLayerWritable();
-        var copy = KeyEdits.Draft(Document, SelectedIds);
-        var meta = Data;
-        if (ActiveCorrection is { } layer)
+        if (ActiveCorrection == null)
         {
-            // Do not deserialize artwork, poses and every other layer for each pointer sample.
-            var tracks = KeyEdits.Draft(KeyDocument, SelectedIds).Clips[0].Tracks;
-            meta = new() { Adjustments = Data.Adjustments.Select(a => a == layer ? a with { Tracks = tracks } : a).ToList() };
+            var copy = KeyEdits.Draft(Document, SelectedIds);
+            change(copy);
+            var sample = new TimelinePlayer(Data.CompileSource(copy));
+            sample.Seek(Time);
+            draft = copy;
+            preview = sample;
+            return;
         }
-        var keys = KeyView(copy, meta);
+
+        var keys = KeyEdits.Draft(KeyDocument, SelectedIds);
         change(keys);
-        var sample = new TimelinePlayer(meta.CompileSource(copy));
-        sample.Seek(Time);
-        draft = copy;
+        var view = new TimelinePlayer(PreviewCorrection(keys.Clips[0]));
+        view.Seek(Time);
         draftKeys = keys;
-        preview = sample;
+        preview = view;
+    }
+
+    // Only the active clip can change here. Keep the compiled source, rig and surrounding layers,
+    // including their exact mixing order when the first key makes an empty layer visible.
+    private AnimationAsset PreviewCorrection(ClipDocument edited)
+    {
+        var source = player.Asset;
+        var clips = new List<AnimationClip> { source[Document.Clips[0].Id] };
+        var lanes = new List<TimelineLayer> { source.Timeline.Layers[0] };
+        int existing = 0;
+        foreach (var layer in Data.Adjustments)
+        {
+            if (layer.Tracks.Count > 0) existing++;
+            if (layer.Id != edited.Id)
+            {
+                if (layer.Tracks.Count == 0) continue;
+                clips.Add(source[layer.Id]);
+                lanes.Add(source.Timeline.Layers[existing]);
+                continue;
+            }
+            if (edited.Tracks.Count == 0) continue;
+            Track Build(TrackDocument t)
+            {
+                var channel = new ChannelId(t.Channel.Node, t.Channel.Property);
+                return Includes(t.Channel.Node) ? new Track(channel, t.Curve!.Build()) : source[edited.Id][channel];
+            }
+            var clip = new AnimationClip(edited.Id, edited.Duration, edited.Tracks.Select(Build));
+            clips.Add(clip);
+            lanes.Add(new TimelineLayer(layer.Name, [new ClipInstance(clip, mode: layer.Mode)], layer.Weight, layer.Mute));
+        }
+        return AnimationAsset.FromTimeline(source.Rig, clips, new AnimationTimeline(lanes));
     }
 
     private float LowerValue(ChannelRef c, double time)
     {
-        float current = Document.Track(c.Node, c.Property)?.Curve?.Build().Evaluate(time)
-            ?? Document.Nodes.Single(n => n.Id == c.Node).Rest[c.Property].Number!.Value;
+        var channel = new ChannelId(c.Node, c.Property);
+        var source = player.Asset[Document.Clips[0].Id];
+        float current = source.HasChannel(channel) ? source[channel].Evaluate(time).Number
+            : Document.Nodes.Single(n => n.Id == c.Node).Rest[c.Property].Number!.Value;
         foreach (var layer in Data.Adjustments)
         {
             if (layer.Id == AdjustmentId) break;
-            if (layer.Mute || layer.Weight == 0 || layer.Track(c)?.Curve is not { } curve) continue;
-            double goal = curve.Build().Evaluate(time);
+            if (layer.Mute || layer.Weight == 0 || layer.Tracks.Count == 0) continue;
+            var clip = player.Asset[layer.Id];
+            if (!clip.HasChannel(channel)) continue;
+            double goal = clip[channel].Evaluate(time).Number;
             if (layer.Mode == MixMode.Add) goal += current;
             current = (float)((1 - layer.Weight) * current + layer.Weight * goal);
         }
@@ -178,6 +215,7 @@ internal sealed partial class Session
     // Numeric fields and manipulators express the desired final pose. Undo higher layers in reverse order.
     private float ToStoredValue(ChannelRef c, double value)
     {
+        var channel = new ChannelId(c.Node, c.Property);
         for (int i = Data.Adjustments.Count - 1; i >= 0; i--)
         {
             var layer = Data.Adjustments[i];
@@ -186,8 +224,10 @@ internal sealed partial class Session
                 double lower = LowerValue(c, Time);
                 return (float)((value - lower) / layer.Weight + (layer.Mode == MixMode.Add ? 0 : lower));
             }
-            if (layer.Mute || layer.Weight == 0 || layer.Track(c)?.Curve is not { } curve) continue;
-            value -= curve.Build().Evaluate(Time) * layer.Weight;
+            if (layer.Mute || layer.Weight == 0 || layer.Tracks.Count == 0) continue;
+            var clip = player.Asset[layer.Id];
+            if (!clip.HasChannel(channel)) continue;
+            value -= clip[channel].Evaluate(Time).Number * layer.Weight;
             if (layer.Mode != MixMode.Override) continue;
             if (layer.Weight == 1) throw new InvalidOperationException($"‘{layer.Name}’이 이 채널을 100% 덮고 있습니다. 위 레이어를 끄거나 선택하세요.");
             value /= 1 - layer.Weight;

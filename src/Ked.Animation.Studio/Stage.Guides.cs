@@ -157,7 +157,7 @@ internal sealed partial class Stage
         for (string? id = S.NodeId; id != null; id = S.Display.Nodes.Single(n => n.Id == id).ParentId)
             hierarchy.Add(id);
         var times = S.Display.Clips[0].Tracks.Concat(S.Data.Adjustments.Where(a => !a.Mute && a.Weight > 0)
-            .SelectMany(a => a.Tracks)).Where(t => hierarchy.Contains(t.Channel.Node))
+            .SelectMany(a => a.Id == S.AdjustmentId ? S.VisibleKeys.Clips[0].Tracks : a.Tracks)).Where(t => hierarchy.Contains(t.Channel.Node))
             .SelectMany(Motion.Keys).Select(k => (double?)k.Time).ToList();
         return (times.Where(t => t < S.Time - 1e-8).Max(), times.Where(t => t > S.Time + 1e-8).Min());
     }

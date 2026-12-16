@@ -194,6 +194,61 @@ internal sealed class RigLayerTests
     }
 
     [Test]
+    public void FirstKeyInAnEmptyMiddleLayerReusesUnmodifiedClipsAndMatchesCommit()
+    {
+        using var s = Demo.Accent();
+        var below = s.ActiveCorrection!.Id;
+        s.AddCorrection("빈 레이어", MixMode.Add);
+        s.AddCorrection("중간", MixMode.Add);
+        s.MoveCorrection(-1);
+        s.MoveCorrection(-1);
+        var asset = s.Player.Asset;
+        var original = s.Document.Save();
+        void Drag(AnimationDocument d) => s.RotateSelection(d, 7);
+        s.PreviewPose(Drag);
+        Assert.That(s.Player.Asset.Rig, Is.SameAs(asset.Rig));
+        Assert.That(s.Player.Asset[below], Is.SameAs(asset[below]));
+        Assert.That(s.Player.Asset[s.Document.Clips[0].Id], Is.SameAs(asset[s.Document.Clips[0].Id]));
+        Assert.That(s.Number(R), Is.EqualTo(17));
+        Assert.That(s.ActiveCorrection!.Tracks, Is.Empty);
+        var draft = s.Player.Asset;
+        s.CancelPreview();
+        Assert.That(s.Number(R), Is.EqualTo(10));
+        s.EditMotion(Drag);
+        Assert.That(s.Document.Save(), Is.EqualTo(original));
+        var cursor = new TimelinePlayer(draft);
+        for (int i = 0; i <= 72; i++)
+        {
+            s.Seek(s.Document.Seconds(i * .5));
+            cursor.Seek(s.Time);
+            foreach (var pair in s.Player.Frame.Pose)
+                Assert.That(cursor.Frame.Pose[pair.Key], Is.EqualTo(pair.Value));
+        }
+    }
+
+    [Test]
+    public void CorrectedDriverPreviewAndCancelReevaluateDownstreamConstraints()
+    {
+        using var s = Demo.Accent();
+        s.AddCorrection("강조", MixMode.Override);
+        var layer = s.AdjustmentId!;
+        s.ConfigureCorrection(layer, .5);
+        var second = s.Document.Nodes[1].Id;
+        s.SelectChannel(Level, false);
+        void Reduce(AnimationDocument d) => s.Transform(d, new Dictionary<string, float> { [Level] = .5f });
+        s.PreviewPose(Reduce);
+        Assert.That(s.Number("fx.flash"), Is.Zero);
+        Assert.That(s.Number(Level), Is.EqualTo(.5f));
+        Assert.That(s.Number(R), Is.EqualTo(10));
+        Assert.That(s.Player.Frame.Pose[new(second, "scale.y")].Number, Is.EqualTo(.95f));
+        s.CancelPreview();
+        Assert.That(s.Number("fx.flash"), Is.EqualTo(.35f));
+        s.EditMotion(Reduce);
+        Assert.That(s.Original(second, "scale.y"), Is.EqualTo(.95f));
+        Assert.That(s.Number("fx.flash"), Is.Zero);
+    }
+
+    [Test]
     public void BadMutedDataAndHiddenKeyConflictsAreRejected()
     {
         using var s = Scene();
