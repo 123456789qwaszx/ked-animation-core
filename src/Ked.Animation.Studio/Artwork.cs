@@ -74,14 +74,14 @@ internal sealed partial class Session
         if (Data.Arrangement is not { } pair) yield break;
         if (pair.Screen?.Before == id) yield return "화면 A";
         if (pair.Screen?.After == id) yield return "화면 B";
-        foreach (var shot in pair.Shots)
+        foreach (var (shot, name) in Data.Occurrences())
         {
-            if (shot.DetailPicture == id) yield return shot.Name + " · 보조 그림";
-            if (shot.Picture == id) yield return shot.Name + " · 개별 그림";
+            if (shot.DetailPicture == id) yield return name + " · 보조 그림";
+            if (shot.Picture == id) yield return name + " · 개별 그림";
             else if (shot.Picture == null &&
                 (Document.Nodes.Single(n => n.Id == pair.Slot).Rest["sprite"].Token == id ||
                  Document.Track(pair.Slot, "sprite")?.Keys.Any(k => k.Value.Token == id) == true))
-                yield return shot.Name + " · 원본 슬롯";
+                yield return name + " · 원본 슬롯";
         }
     }
 
@@ -121,7 +121,7 @@ internal sealed partial class Session
             Commit((_, data) =>
             {
                 Register(data);
-                data.Arrangement = data.Arrangement!.Replace(edit == PictureEdit.Shot ? CurrentShot with { Picture = id } : CurrentShot with { DetailPicture = id });
+                data.ChangeScope(shotPath, a => a.Replace(edit == PictureEdit.Shot ? CurrentShot with { Picture = id } : CurrentShot with { DetailPicture = id }));
             }, Capture());
             return;
         }

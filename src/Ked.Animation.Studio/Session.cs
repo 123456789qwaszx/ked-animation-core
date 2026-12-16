@@ -6,13 +6,14 @@ namespace Ked.Animation.Studio;
 
 internal sealed partial class Session : IDisposable
 {
-    private sealed record Cursor(string[] Nodes, string Channel, string[] Channels, double Time, string[] Keys, bool Arranging, string? ShotId, int? CycleIndex, string? Adjustment);
+    private sealed record Cursor(string[] Nodes, string Channel, string[] Channels, double Time, string[] Keys, bool Arranging, string? ShotId, int? CycleIndex, string? Adjustment, string[] ShotPath);
     private sealed record Snapshot(string Animation, string Studio);
     private sealed record Revision(Snapshot State, Cursor Cursor);
     private readonly List<Revision> past = [], future = [];
     private Snapshot saved, committed;
     public StudioData Data { get; private set; }
-    public SceneLayout Layout { get; private set; }
+    private SceneLayout? previewLayout;
+    public SceneLayout Layout { get => previewLayout ?? field; private set; }
     private TimelinePlayer player;
     private TimelinePlayer? preview, dragPlayer;
     private readonly Pose dragPose = new();
@@ -104,7 +105,7 @@ internal sealed partial class Session : IDisposable
         saved = committed;
     }
 
-    private Cursor Capture() => new([.. SelectedIds], Property, [.. Channels], Time, [.. Selection], Arranging, shotId, cycleIndex, AdjustmentId);
+    private Cursor Capture() => new([.. SelectedIds], Property, [.. Channels], Time, [.. Selection], Arranging, shotId, cycleIndex, AdjustmentId, shotPath);
 
     public void Edit(Action<AnimationDocument> change) => EditScene((d, _) => change(d));
 
@@ -124,7 +125,7 @@ internal sealed partial class Session : IDisposable
         change(next, meta);
         meta.Sync(next);
         Motion.Validate(next);
-        var (nextPlayer, layout) = BuildView(next, meta, after.Arranging, after.Time);
+        var (nextPlayer, layout) = BuildView(next, meta, after.Arranging, after.Time, after.ShotPath);
         var snapshot = new Snapshot(next.Save(), meta.Save());
         if (snapshot == committed) return;
         if (past.Count == 100) past.RemoveAt(0);
@@ -141,7 +142,7 @@ internal sealed partial class Session : IDisposable
         var entry = from[^1];
         var next = AnimationDocument.Load(entry.State.Animation);
         var meta = StudioData.Parse(entry.State.Studio);
-        var (nextPlayer, layout) = BuildView(next, meta, entry.Cursor.Arranging, entry.Cursor.Time);
+        var (nextPlayer, layout) = BuildView(next, meta, entry.Cursor.Arranging, entry.Cursor.Time, entry.Cursor.ShotPath);
         (redo ? past : future).Add(new(committed, Capture()));
         from.RemoveAt(from.Count - 1);
         Reload(entry.State, entry.Cursor, next, meta, nextPlayer, layout);
@@ -149,8 +150,10 @@ internal sealed partial class Session : IDisposable
 
     private void Reload(Snapshot state, Cursor cursor, AnimationDocument next, StudioData meta, TimelinePlayer nextPlayer, SceneLayout layout)
     {
-        bool full = Out == Duration || cursor.Arranging != Arranging;
-        if (cursor.Arranging != Arranging) In = 0;
+        bool switchClock = cursor.Arranging != Arranging || !cursor.ShotPath.SequenceEqual(shotPath);
+        bool full = Out == Duration || switchClock;
+        if (switchClock) In = 0;
+        shotPath = cursor.ShotPath;
         Arranging = cursor.Arranging;
         shotId = cursor.ShotId;
         cycleIndex = cursor.CycleIndex;
@@ -231,6 +234,7 @@ internal sealed partial class Session : IDisposable
     {
         draft = draftKeys = null;
         preview = null;
+        previewLayout = null;
     }
 
     public void Add(NodeDocument node)

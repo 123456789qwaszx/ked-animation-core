@@ -1,4 +1,4 @@
-# KED Animation Unity 0.4.0
+# KED Animation Unity 0.4.1
 
 Unity 6000.3.16f1, URP 17.3, UGUI 2.0을 사용한 연출 재생 프로젝트다. 코어는 .NET Standard 2.1을 유지한다. 데모만 Input System 1.19.0을 사용한다.
 
@@ -7,6 +7,12 @@ Unity 6000.3.16f1, URP 17.3, UGUI 2.0을 사용한 연출 재생 프로젝트다
 KedMotionSource는 .motion.json의 ked-motion/1, /2, /3 묶음을 읽는다. 1600 × 900 기준 Canvas 아래 새 빈 RectTransform에 컴포넌트를 추가한다. Motion 필드에는 .motion.json을 넣고 /1·/2에서 와이프를 사용하는 경우 Wipe Shader에 패키지의 KedWipe.shader를 지정한다. 자동으로 함께 붙는 KedAnimationPlayer의 Animation Json은 비워 둔다. 이 컴포넌트는 별도 슬롯 지정 없이 번들에 포함된 PNG로 텍스처와 스프라이트를 만든다.
 
 동적으로 바꾸려면 `source.Load(json, wipeShader, play: true)`를 호출한다. 교체 성공 후 이전 번들의 리소스를 해제한다. 실패 시 이전 플레이어와 그림을 유지한다. 호스트가 스프라이트를 직접 관리하는 기존 경로에는 KedAnimationPlayer.Load를 사용한다. 두 형식의 JSON을 구분한다. 소스가 없는 실행 프로젝트의 코드 경로에는 저작 라이브러리가 필요 없다.
+
+### 하위 합성과 구간 효과
+
+Studio 0.9.0-preview.3의 `Relay.motion.json`은 ked-motion/3이다. 0.4.1에서는 격리를 지정하지 않은 빈 표시 그룹의 효과가 모두 꺼진 구간에 자식 레이어가 배경과 직접 합성된다. 가산광과 반투명 경계의 차이를 피하려면 Studio와 같은 커밋의 어댑터를 사용한다. 코어 API와 번들 형식은 유지한다.
+
+Play Mode에서 18f, 46f, 58f, 74f, 106f, 다시 18f로 이동한다. 두 컷인, 첫 합성 종료, 가림 중 교체, 두 번째 합성, 마지막 배경, 첫 상태 복원의 순서다. 30fps에서 시각은 프레임 번호를 30으로 나눠 구한다. 이벤트는 처음부터 재생할 때 impact 4회와 screen.swap 1회가 발생한다. 시크는 이벤트를 보내지 않는다.
 
 ### 부분 합성 장면
 
@@ -96,7 +102,7 @@ SpriteSlot은 이미지 키에 쓰인 모든 ID를 포함해야 한다. 런타�
 
 ## 6. Studio 0.7.0의 화면 교체
 
-어댑터는 0.4.0을 그대로 사용한다. Studio ZIP의 `Sequence.motion.json`은 세 컷인과 전환을 포함한 4초 장면이다. `Screen-Wipe24.motion.json`과 `Screen-Flash24.motion.json`은 각 0.8초다. 가림 전환 단독 파일은 ked-motion/2이므로 KedMotionSource의 Wipe Shader에 KedWipe.shader를 지정한다. 전체 시퀀스와 플래시는 ked-motion/3의 합성 경로를 쓴다.
+해당 예제는 어댑터 0.4.0부터 지원한다. Studio ZIP의 `Sequence.motion.json`은 세 컷인과 전환을 포함한 4초 장면이다. `Screen-Wipe24.motion.json`과 `Screen-Flash24.motion.json`은 각 0.8초다. 가림 전환 단독 파일은 ked-motion/2이므로 KedMotionSource의 Wipe Shader에 KedWipe.shader를 지정한다. 전체 시퀀스와 플래시는 ked-motion/3의 합성 경로를 쓴다.
 
 - 실제 장면 교체가 필요하면 재생 전에 `player.PauseAt = "screen.swap"`을 지정한다. MarkerCrossed에서 `!hit.Reverse && hit.Marker.Name == "screen.swap"`일 때만 교체를 요청한다. 호스트가 준비를 마치면 `player.Play()`로 이어 간다. 예제는 12f에서 가려진 채로 대기한다.
 - `player.Seek(seconds)`는 알림을 발행하지 않는다. 가림 전환에서 `player.Frame.Pose[new ChannelId("screen.stage", "screen.side")].Number`가 0이면 A, 1이면 B다. 외부 장면을 쓰는 호스트는 이 값을 읽어 상태를 맞춘다. 내장 PNG는 sprite 트랙이 복원한다.

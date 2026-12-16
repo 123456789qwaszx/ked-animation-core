@@ -7,9 +7,10 @@ namespace Ked.Animation.Studio;
 internal sealed class PlacementTimeline(MainWindow window) : Surface(window)
 {
     private const float Left = 182, Top = 34, Row = 46;
-    private enum Tool { Scrub, Move, TrimLeft, TrimRight, Retime, Screen, Cut }
+    private enum Tool { Scrub, Move, Slip, TrimLeft, TrimRight, Retime, Screen, Cut }
     private IPointer? pointer;
     private Shot? origin, proposed;
+    private Arrangement? proposal;
     private ScreenEdit? screen, draft;
     private double pressX;
     private Tool tool;
@@ -18,7 +19,8 @@ internal sealed class PlacementTimeline(MainWindow window) : Surface(window)
     public bool Busy => pointer != null;
     public bool Snap { get; set; } = true;
     public bool TrimEdges { get; set; }
-    private Arrangement Plan => S.Data.Arrangement!;
+    public bool SlipMode { get; set; }
+    private Arrangement Plan => S.Plan;
     private int Count => Plan.Shots.Length + (Plan.Screen == null ? 0 : 1);
     private const int MaxRows = 5;
     private double Unit => Math.Max(.0001, (Bounds.Width - Left - 24) / (Math.Round(S.Duration * S.Fps) * 1.09));
@@ -78,7 +80,7 @@ internal sealed class PlacementTimeline(MainWindow window) : Surface(window)
             c.DrawRect(0, y, width, Row - 2, paint);
             if (effect)
             {
-                var e = draft ?? Plan.Screen!;
+                var e = draft ?? proposal?.Screen ?? Plan.Screen!;
                 bool cover = e.Mode == ScreenMode.Cover;
                 Label("FX", 16, y + 27, "#D7AFF7");
                 Label(cover ? "가림 전환" : e.Mode == ScreenMode.Flash ? "플래시" : "틴트", 45, y + 27, Ui.Ink);
@@ -101,7 +103,7 @@ internal sealed class PlacementTimeline(MainWindow window) : Surface(window)
                 }
                 continue;
             }
-            var shot = selected && proposed != null ? proposed : Plan.Shots[i];
+            var shot = (proposal ?? Plan).Shots[i];
             Label(NameOf(i), 16, y + 27, selected ? Ui.Accent : Ui.Quiet);
             c.Save();
             c.ClipRect(new(36, y, Left - 62, y + Row));
@@ -112,17 +114,19 @@ internal sealed class PlacementTimeline(MainWindow window) : Surface(window)
             var t = shot.Timing(S.Document);
             float hold = Math.Clamp(X(t.Hold * S.Fps), start, end);
             float exit = Math.Clamp(X(t.Leave * S.Fps), hold, end);
-            bool valid = shot.Uniform || shot.FullLength >= Shot.Minimum;
+            bool group = shot.CompositionId != null;
+            bool valid = group || shot.Uniform || shot.FullLength >= Shot.Minimum;
+            if (group) { hold = start; exit = end; }
             paint.Color = SKColor.Parse(!valid ? Ui.Orange : selected ? Ui.Accent : "#92B7ED");
             c.DrawRoundRect(start, y + 7, Math.Max(1, end - start), Row - 16, 5, 5, paint);
             if (!valid) continue;
-            paint.Color = SKColor.Parse(selected ? "#367F77" : "#426497");
+            paint.Color = SKColor.Parse(group ? selected ? "#277970" : "#385F87" : selected ? "#367F77" : "#426497");
             c.DrawRect(hold, y + 7, exit - hold, Row - 16, paint);
             if (hold - start >= 46) Label("진입", (start + hold) / 2, y + 27, Ui.Deep, SKTextAlign.Center);
             if (end - exit >= 46) Label("퇴장", (exit + end) / 2, y + 27, Ui.Deep, SKTextAlign.Center);
             if (exit - hold >= 85)
             {
-                string caption = shot.Uniform ? $"속도  {100 * t.SourceDuration * S.Fps / shot.FullLength:0.#}%" :
+                string caption = group ? $"합성  ·  {S.Data.Composition(shot.CompositionId!).Shots.Length}컷" : shot.Uniform ? $"속도  {100 * t.SourceDuration * S.Fps / shot.FullLength:0.#}%" :
                     $"유지  {Math.Round((exit - hold) / Unit)}f";
                 if (shot.Cycle != null && exit - hold > 160) caption += "    ·    반복 12f";
                 Label(caption, (hold + exit) / 2, y + 27, "#FFFFFF", SKTextAlign.Center);
@@ -138,6 +142,13 @@ internal sealed class PlacementTimeline(MainWindow window) : Surface(window)
                 paint.Color = SKColor.Parse(Ui.Deep);
                 c.DrawRect(start + 4, y + 15, 2, 14, paint);
                 c.DrawRect(end - 6, y + 15, 2, 14, paint);
+            }
+            foreach (var band in shot.Bands ?? [])
+            {
+                int left = Math.Max(shot.TrimIn, band.Start), right = Math.Min(shot.TrimIn + shot.Length, band.End);
+                if (left >= right) continue;
+                paint.Color = SKColor.Parse(band.Bypass ? "#68748B" : "#DEA9FF");
+                c.DrawRoundRect(X(shot.Start - shot.TrimIn + left), y + Row - 10, (float)(Unit * (right - left)), 4, 2, 2, paint);
             }
             foreach (var marker in S.Markers(shot)) Mark(X(marker.Frame), y + 7);
         }
@@ -185,9 +196,10 @@ internal sealed class PlacementTimeline(MainWindow window) : Surface(window)
                 if (p.X >= start - 3 && p.X <= end + 3)
                 {
                     origin = shot;
-                    bool trim = TrimEdges || e.KeyModifiers.HasFlag(KeyModifiers.Control);
-                    tool = p.X - start < grip ? Tool.TrimLeft :
-                        end - p.X >= grip ? Tool.Move : trim ? Tool.TrimRight : Tool.Retime;
+                    bool trim = shot.CompositionId != null || TrimEdges || e.KeyModifiers.HasFlag(KeyModifiers.Control);
+                    bool slip = SlipMode || e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+                    tool = p.X - start < grip ? Tool.TrimLeft : end - p.X < grip ?
+                        (trim ? Tool.TrimRight : Tool.Retime) : slip ? Tool.Slip : Tool.Move;
                 }
             }
         }
@@ -218,7 +230,7 @@ internal sealed class PlacementTimeline(MainWindow window) : Surface(window)
 
     private int Snapped(int delta, KeyModifiers modifiers)
     {
-        if (delta == 0 || !Snap || modifiers.HasFlag(KeyModifiers.Shift)) return delta;
+        if (tool == Tool.Slip || delta == 0 || !Snap || modifiers.HasFlag(KeyModifiers.Shift)) return delta;
         IEnumerable<double> moving = tool switch
         {
             Tool.Move => new double[] { origin!.Start, origin.Start + origin.Length }.Concat(S.Markers(origin).Select(m => m.Frame)),
@@ -259,14 +271,33 @@ internal sealed class PlacementTimeline(MainWindow window) : Surface(window)
         }
         else if (origin is { } shot)
         {
-            proposed = tool switch
+            var next = tool switch
             {
-                Tool.TrimLeft => shot.Trim(true, Math.Clamp(delta, -Math.Min(shot.TrimIn, shot.Start), shot.Length - 1)),
+                Tool.Slip => shot.Slip(Math.Clamp(delta, -shot.TrimIn, shot.TrimOut)),
+                Tool.TrimLeft => shot.Trim(true, Math.Clamp(delta, -(S.Ripple ? shot.TrimIn : Math.Min(shot.TrimIn, shot.Start)), shot.Length - 1)),
                 Tool.TrimRight => shot.Trim(false, Math.Clamp(-delta, -shot.TrimOut, shot.Length - 1)),
                 Tool.Retime => shot with { Length = Math.Max(1, shot.Length + delta) },
                 _ => shot with { Start = Math.Max(0, shot.Start + delta) }
             };
-            Host.Notify($"{shot.Name}    ·    시작 {proposed.Start}f    길이 {proposed.Length}f    ·    놓아서 적용     Esc  취소");
+            if (next == proposed) return;
+            proposed = next;
+            proposal = Plan.Edit(shot, next, S.Ripple);
+            var visible = proposal.Shots.Single(s => s.Id == shot.Id);
+            try
+            {
+                if (next == shot) S.CancelPreview();
+                else S.PreviewPlan(proposal);
+                Host.Sample();
+                string state = tool == Tool.Slip ? $"슬립 {next.TrimIn - shot.TrimIn:+0;-0;0}f    앞 {next.TrimIn}f · 뒤 {next.TrimOut}f" :
+                    $"시작 {visible.Start}f    길이 {visible.Length}f" + (S.Ripple ? "    ·    리플" : "");
+                Host.Notify($"{shot.Name}    ·    {state}    ·    놓아서 적용     Esc  취소");
+            }
+            catch (Exception ex)
+            {
+                S.CancelPreview();
+                Host.Sample();
+                Host.Notify(ex.Message, true);
+            }
         }
         InvalidateVisual();
     }
@@ -280,7 +311,7 @@ internal sealed class PlacementTimeline(MainWindow window) : Surface(window)
     {
         if (pointer != e.Pointer) return;
         Update(e.GetPosition(this), e.KeyModifiers);
-        var shot = proposed;
+        var shot = proposed == origin ? null : proposed;
         var fx = draft;
         Cancel();
         if (shot != null) Host.Change(() => S.UpdateShot(shot));
@@ -291,6 +322,8 @@ internal sealed class PlacementTimeline(MainWindow window) : Surface(window)
     {
         var held = pointer;
         pointer = null;
+        if (proposal != null && S.Arranging) { S.CancelPreview(); Host.Sample(); }
+        proposal = null;
         origin = proposed = null;
         screen = draft = null;
         held?.Capture(null);

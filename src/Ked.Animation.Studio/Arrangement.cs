@@ -7,14 +7,23 @@ namespace Ked.Animation.Studio;
 // Studio edits whole frames. The exported animation and its two clocks use seconds.
 internal sealed record Shot(string Id, string Name, int Start, int Length, float X, float Y, string? Picture = null,
     string? DetailPicture = null, EffectOverride[]? Effects = null,
-    int TrimIn = 0, int TrimOut = 0, bool Uniform = false, ChannelRef? Cycle = null, SlotSizing Sizing = SlotSizing.Stretch)
+    int TrimIn = 0, int TrimOut = 0, bool Uniform = false, ChannelRef? Cycle = null, SlotSizing Sizing = SlotSizing.Stretch,
+    string? CompositionId = null, EffectBand[]? Bands = null)
 {
     public const int Entry = 8, Exit = 6, Minimum = Entry + Exit;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int End => checked(Start + Length);
     [System.Text.Json.Serialization.JsonIgnore]
     public int FullLength => checked(Length + TrimIn + TrimOut);
     public Shot Trim(bool left, int frames) => left
         ? this with { Start = checked(Start + frames), Length = checked(Length - frames), TrimIn = checked(TrimIn + frames) }
         : this with { Length = checked(Length - frames), TrimOut = checked(TrimOut + frames) };
+
+    public Shot Slip(int frames)
+    {
+        if (frames < -TrimIn || frames > TrimOut) throw new InvalidOperationException("앞뒤 트림 여유 안에서만 슬립할 수 있습니다.");
+        return this with { TrimIn = TrimIn + frames, TrimOut = TrimOut - frames };
+    }
 
     public string Target(string sourceId) => Id + "_" + sourceId;
     public static Shot Create(string name, int length, int start = 0) =>
@@ -23,7 +32,7 @@ internal sealed record Shot(string Id, string Name, int Start, int Length, float
     public ShotTime Timing(AnimationDocument source) => new(this, source.FramesPerSecond, source.Clips[0].Duration);
 }
 
-internal sealed record Arrangement(string ClipId, string Slot, Shot[] Shots, string? DetailSlot = null, ScreenEdit? Screen = null)
+internal sealed partial record Arrangement(string ClipId, string Slot, Shot[] Shots, string? DetailSlot = null, ScreenEdit? Screen = null)
 {
     public void Validate(AnimationDocument source)
     {
@@ -42,7 +51,7 @@ internal sealed record Arrangement(string ClipId, string Slot, Shot[] Shots, str
             throw new InvalidDataException("배치의 ID와 시작·길이·트림을 확인하세요. 최소 1f, 장면 최대 1시간입니다.");
         foreach (var shot in Shots)
         {
-            if (!shot.Uniform && shot.FullLength < Shot.Minimum)
+            if (shot.CompositionId == null && !shot.Uniform && shot.FullLength < Shot.Minimum)
                 throw new InvalidDataException("진입과 퇴장에 14f가 필요합니다. 전체 비례를 선택하면 더 짧게 압축할 수 있습니다.");
             if (shot.Cycle is { } c && (source.Track(c.Node, c.Property)?.Curve == null ||
                 source.Clips[0].Duration * source.FramesPerSecond < Shot.Minimum + ShotTime.Period - 1e-8))
@@ -69,6 +78,7 @@ internal static partial class ArrangementCompiler
     public static ArrangementPreview Build(AnimationDocument source, StudioData data, Arrangement arrangement, PictureBank? pictures = null)
     {
         arrangement.Validate(source);
+        data.ValidateGraph(arrangement.Shots);
         var clip = source.Clips.Single();
         var result = new AnimationDocument { FramesPerSecond = source.FramesPerSecond };
         var links = new List<VisualLink>();
@@ -79,16 +89,31 @@ internal static partial class ArrangementCompiler
         var corrections = data.Adjustments.Where(a => !a.Mute && a.Weight > 0 && a.Tracks.Count > 0)
             .Select(a => (Layer: a, Clip: a.Clip(clip.Duration))).ToArray();
         result.Clips.AddRange(corrections.Select(c => c.Clip));
-        foreach (var shot in arrangement.Shots)
+        foreach (var piece in arrangement.Shots.SelectMany(data.Project))
         {
-            composition.AddRange(data.CompileMix(shot));
+            var shot = piece.Shot;
+            bool group = shot.CompositionId != null;
+            if (!group) composition.AddRange(data.CompileMix(shot));
             var root = Motion.Node(shot.Name);
             root.Id = shot.Id;
+            root.ParentId = piece.Parent;
             root.Rest["position.x"] = shot.X;
             root.Rest["position.y"] = shot.Y;
             root.Rest["opacity"] = 0;
             result.Nodes.Add(root);
-            links.Add(new() { node = root.Id, group = arrangement.Screen == null ? "" : ScreenEdit.Stage });
+            var rootDisplay = new VisualLink { node = root.Id, group = piece.Parent ?? (arrangement.Screen == null ? "" : ScreenEdit.Stage) };
+            var layer = new LayerDocument { Name = shot.Name };
+            result.Layers.Add(layer);
+            var time = shot.Timing(source);
+            var visibility = VisibilityClip(clip, time);
+            result.Clips.Add(visibility);
+            ApplyBands(shot, data, result, links, composition, visibility, root, rootDisplay, null);
+            links.Add(rootDisplay);
+            if (group)
+            {
+                layer.Placements.Add(new() { ClipId = visibility.Id, Start = time.Start });
+                continue;
+            }
             foreach (var node in source.Nodes)
             {
                 string id = shot.Target(node.Id);
@@ -103,23 +128,20 @@ internal static partial class ArrangementCompiler
                 if (node.Id == arrangement.DetailSlot && shot.DetailPicture != null) target.Rest["sprite"] = shot.DetailPicture;
                 result.Nodes.Add(target);
                 var link = data.Links[node.Id];
-                links.Add(new()
+                var display = new VisualLink
                 {
                     node = id,
                     group = link.Group == "" ? root.Id : shot.Target(link.Group),
                     clip = link.Clip == "" ? "" : shot.Target(link.Clip)
-                });
+                };
+                ApplyBands(shot, data, result, links, composition, visibility, target, display, node.Id);
+                links.Add(display);
             }
 
             result.Rules.AddRange(source.Rules.Select(r => RigEditing.CopyRule(r, shot.Target)));
-            var layer = new LayerDocument { Name = shot.Name };
-            result.Layers.Add(layer);
-            var time = shot.Timing(source);
             if (clip.Tracks.Count > 0) AddSegments(layer, clip, time, arrangement);
             foreach (var correction in corrections)
                 AddSegments(layer, correction.Clip, time, arrangement, correction.Layer);
-            var visibility = VisibilityClip(clip, time);
-            result.Clips.Add(visibility);
             layer.Placements.Add(new() { ClipId = visibility.Id, Start = time.Start });
         }
         if (arrangement.Screen is { } screen) AddScreen(result, links, composition, screen, arrangement.Shots.Max(s => s.Start + s.Length));
@@ -176,7 +198,7 @@ internal static partial class ArrangementCompiler
     {
         // Source ranges include both endpoints. Schedule each marker once per shot, outside the split.
         var clip = new ClipDocument { Id = t.Shot.Id + "_visibility", Duration = t.Length };
-        foreach (var marker in source.Markers)
+        foreach (var marker in t.Shot.CompositionId == null ? source.Markers : Enumerable.Empty<MarkerDocument>())
         {
             if (!t.Includes(marker.Time)) continue;
             clip.Markers.Add(new()

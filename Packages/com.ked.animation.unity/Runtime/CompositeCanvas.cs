@@ -32,6 +32,7 @@ namespace Ked.Animation.Presentation
         {
             internal readonly SceneLayout.Layer Layer;
             internal readonly bool Isolated;
+            internal bool PassThrough;
             internal Area Rect, Bounds;
             internal Matrix3x2 UV;
             internal PixelPlane? Sprite;
@@ -111,6 +112,10 @@ namespace Ked.Animation.Presentation
                     else if (Wipe == 2) Before.Append(fx.kind == "flash", color, amount);
                     else After.Append(fx.kind == "flash", color, amount);
                 }
+                // An inactive effect on a pass-through group must not flatten additive children
+                // against transparent black or introduce another round of byte blending.
+                PassThrough = Isolated && !Layer.Style.isolate && !Layer.Style.additive && Layer.Matte == null &&
+                    Wipe == 2 && !Before.Active && !After.Active && !frame.Pose.TryGet(new ChannelId(id, "sprite"), out _);
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -234,6 +239,12 @@ namespace Ked.Animation.Presentation
         {
             var bounds = item.Bounds;
             if (!bounds.Row(y)) return;
+            if (item.PassThrough)
+            {
+                foreach (var child in item.Layer.Children)
+                    Draw(items[child.Index], y, dest, offset, scratch, depth);
+                return;
+            }
             bool plus = item.Layer.Style?.additive == true;
             int[] row = dest;
             int start = offset;

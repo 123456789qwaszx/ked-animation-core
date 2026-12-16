@@ -92,7 +92,7 @@ internal static class MotionFile
     }
 
     internal static IEnumerable<string> Tokens(AnimationDocument d, StudioData? data, bool runtime = false) =>
-        PictureBank.Used(d).Concat((data?.Arrangement?.Shots ?? []).SelectMany(s => new[] { s.Picture, s.DetailPicture })
+        PictureBank.Used(d).Concat((data?.AllShots() ?? []).SelectMany(s => new[] { s.Picture, s.DetailPicture })
             .OfType<string>().Where(id => id != Motion.Solid)).Concat(Plates(data?.Arrangement?.Screen, runtime)).Distinct();
 
     private static IEnumerable<string> Used(AnimationDocument d, StudioData? data) =>
@@ -109,6 +109,8 @@ internal static class MotionFile
         Used(d, data).Select(id => new ImageEntry(id, bank[id].Png)).ToArray();
 
     private static string Format(StudioData? data, AnimationDocument d) =>
+        data?.Compositions?.Count > 0 || data?.Presets?.Count > 0 ||
+        data?.Arrangement?.Shots?.Any(s => s?.CompositionId != null || s?.Bands != null) == true ? "ked-motion-project/10" :
         data?.Adjustments?.Count > 0 || d.Rules.Any(r => !MotionPath.IsPathRule(r)) ||
         d.Nodes.Any(n => n.Rest.Keys.Any(Motion.IsCustom)) ? "ked-motion-project/9" :
         d.Rules.Count > 0 || data?.Poses?.Count > 0 || data?.Picker?.Count > 0 ? "ked-motion-project/8" :

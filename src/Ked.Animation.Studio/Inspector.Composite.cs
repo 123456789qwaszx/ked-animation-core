@@ -37,7 +37,7 @@ internal sealed partial class MainWindow
             var detail = Btn(pair.DetailSlot == s.NodeId ? "보조 그림 슬롯 해제" : "보조 그림 슬롯으로 지정", () => Change(() =>
             {
                 s.RequireWritable();
-                if (pair.Shots.Any(shot => shot.DetailPicture != null))
+                if (s.Data.AllShots().Any(shot => shot.DetailPicture != null))
                     throw new InvalidOperationException("보조 그림의 개별 교체를 먼저 초기화하세요.");
                 s.EditScene((_, data) => data.Arrangement = pair with { DetailSlot = pair.DetailSlot == s.NodeId ? null : s.NodeId });
             }));
@@ -76,6 +76,9 @@ internal sealed partial class MainWindow
                 Btn("×", () => Apply(m => m with { Stack = m.Stack.Where(e => e.Kind != fx.Kind).ToArray() }), "효과 제거")));
             property("fx." + fx.Kind);
         }
+        if (mix.Stack.Length > 0)
+            add(SequenceButton("CapturePreset", "현재 효과를 프리셋으로 저장", () => Change(s.CapturePreset),
+                "현재 프레임의 강도·순서·색·우회 상태를 저장합니다. 배치의 구간 효과에서 사용하세요."));
     }
 
     private void ShowInstanceEffects()

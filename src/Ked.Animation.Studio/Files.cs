@@ -185,6 +185,9 @@ internal sealed partial class MainWindow
         var previous = Session;
         Session = next;
         EditingScreen = false;
+        placementTab = bandIndex = 0;
+        bandOwner = null;
+        shots.SlipMode = false;
         trackInspector.Offset = default;
         name = title;
         treeMode = next.Data.Adjustments.Count > 0 ? 4 : next.Data.Guides.Count == 0 ? 1 : 0;

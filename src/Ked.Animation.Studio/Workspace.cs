@@ -14,7 +14,7 @@ internal sealed partial class MainWindow
         switchView = Btn("", () => Change(SwitchView), "공통 키는 원본에서만 편집합니다.", Active, Accent);
         var examples = new ComboBox
         {
-            Name = "ProductionExamples", ItemsSource = Demo.Examples.Select(ex => ex.Title).Append(Demo.OrbitTitle).Append(Demo.AccentTitle).ToArray(),
+            Name = "ProductionExamples", ItemsSource = Demo.Examples.Select(ex => ex.Title).Append(Demo.OrbitTitle).Append(Demo.AccentTitle).Append(Demo.RelayTitle).ToArray(),
             PlaceholderText = "제작 예제", Height = 29, MinHeight = 0, Width = 106, FontSize = 12,
             Foreground = Brush(Accent), Background = Brush(Active), Padding = new Thickness(8, 3)
         };
@@ -24,6 +24,13 @@ internal sealed partial class MainWindow
             if (index < 0) return;
             examples.SelectedIndex = -1;
             if (!await MayLeave()) return;
+            if (index == Demo.Examples.Length + 2)
+            {
+                Switch(Demo.Relay(), Demo.RelayTitle);
+                SetPlacementTab(2);
+                Notify("보라색은 효과 구간입니다. 슬립으로 첫 컷의 타이밍을 바꾸거나 하위 합성을 열어 두 곳을 함께 편집하세요.");
+                return;
+            }
             if (index == Demo.Examples.Length + 1)
             {
                 Switch(Demo.Accent(), Demo.AccentTitle);

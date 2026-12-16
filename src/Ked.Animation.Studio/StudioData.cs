@@ -78,12 +78,13 @@ internal sealed partial class StudioData
         Arrangement?.Validate(d);
         var layout = new SceneLayout(asset.Rig.Nodes, RenderLinks(d), CompileMix());
         CompositeLayer.CheckChannels(layout.Composition, asset.Rig.RestPose());
+        ValidateLibrary(d, layout);
         foreach (var node in d.Nodes)
             foreach (var key in node.Rest.Keys.Where(k => k.StartsWith("fx.")))
                 if (layout.Get(node.Id).Style?.effects.Any(f => key == "fx." + f.kind) != true)
                     throw new InvalidDataException("효과 설정이 없습니다. " + node.Name + " / " + key);
         if (Arrangement != null)
-            foreach (var shot in Arrangement.Shots)
+            foreach (var shot in AllShots())
                 foreach (var effect in CompileMix(shot).SelectMany(m => m.effects))
                     if (!(effect.gain >= 0 && effect.gain <= 4)) throw new InvalidDataException("배치 강도 범위는 0~400%입니다.");
         return layout;
