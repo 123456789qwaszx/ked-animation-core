@@ -99,6 +99,7 @@ internal static partial class ArrangementCompiler
                         (pictures ?? throw new InvalidDataException("사진 원본이 필요합니다.")).FramePicture(node, shot, data);
                 if (node.Id == arrangement.DetailSlot && shot.DetailPicture != null) target.Rest["sprite"] = shot.DetailPicture;
                 result.Nodes.Add(target);
+                MotionPath.CopyRules(source, result, node.Id, id);
                 var link = data.Links[node.Id];
                 links.Add(new()
                 {

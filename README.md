@@ -14,7 +14,7 @@
 
 [개발 순서와 마일스톤](docs/STUDIO-MILESTONES.md) · [M01 재검사](docs/STUDIO-M01.md) · [M02 공유 컷인](docs/STUDIO-M02.md) · [기능별 검수표](docs/STUDIO-ACCEPTANCE.md)
 
-[Motion Studio 0.8.0-rc.2](docs/STUDIO.md)은 팝업, 컷인 창, 이모지와 전환을 만드는 독립 편집기다. 저장소 루트에서 `dotnet run --project src/Ked.Animation.Studio`로 실행하거나 GitHub Actions의 Motion Studio 작업에서 Windows x64 ZIP을 받는다. 예제의 여우 이모지에서 전체 포즈를 24프레임에서 29프레임으로 옮기고 윙크 길이는 따로 조절할 수 있다. 30프레임을 보면서 24프레임의 접선을 수정하고 드래그 중에도 결과를 확인할 수 있다.
+[Motion Studio 0.9.0-preview.1](docs/STUDIO.md)은 팝업, 컷인 창, 이모지와 전환을 만드는 독립 편집기다. 저장소 루트에서 `dotnet run --project src/Ked.Animation.Studio`로 실행하거나 GitHub Actions의 Motion Studio 작업에서 Windows x64 ZIP을 받는다. [별빛 점프](docs/STUDIO-M07.1.md)에서는 궤적을 고정해 가속 전후를 비교하고 피커로 선택한 두 별만 착지 포즈로 바꾼다. 기본 예제의 여우 이모지에서 전체 포즈를 24프레임에서 29프레임으로 옮기고 윙크 길이는 따로 조절할 수 있다. 30프레임을 보면서 24프레임의 접선을 수정하고 드래그 중에도 결과를 확인할 수 있다.
 
 - [캔버스 도구](docs/STUDIO-M06.5.md)에서 Q 선택, W 이동, E 회전, R 배율, D 피벗을 쓸 수 있다. 겹친 그림은 우클릭으로 고르고 **선택 고정**으로 보호한다. 기본 **자유** 조작도 유지한다.
 - **제작 예제**에서 팝업·이모지·반격 컷인·사선 전환·피격 효과를 연다. ZIP의 Production에 편집본, 수정본, 실행용 JSON과 기준 그림을 담았다. [M06 제작 검증](docs/STUDIO-M06.md)에서 원본과 수정본의 차이, 응답 시간과 Unity 확인 절차를 볼 수 있다.

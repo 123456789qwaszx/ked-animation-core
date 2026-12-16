@@ -108,7 +108,9 @@ internal static class MotionFile
     private static ImageEntry[] Entries(AnimationDocument d, PictureBank bank, StudioData? data) =>
         Used(d, data).Select(id => new ImageEntry(id, bank[id].Png)).ToArray();
 
-    private static string Format(StudioData? data) => data == null ? "ked-motion-project/1" :
+    private static string Format(StudioData? data, AnimationDocument d) =>
+        d.Rules.Count > 0 || data?.Poses?.Count > 0 || data?.Picker?.Count > 0 ? "ked-motion-project/8" :
+        data == null ? "ked-motion-project/1" :
         data.Arrangement?.Shots?.Any(s => s != null && s.Sizing != SlotSizing.Stretch) == true ? "ked-motion-project/7" :
         data.Arrangement is { } a && (a.Screen != null || a.Shots is not { Length: 2 } ||
             a.Shots.Any(s => s == null || s.TrimIn != 0 || s.TrimOut != 0 || s.Uniform || s.Cycle != null)) ? "ked-motion-project/6" :
@@ -122,16 +124,17 @@ internal static class MotionFile
         using var json = JsonDocument.Parse(d.Save());
         data?.Validate(d, d.Compile());
         ValidatePictures(d, bank, data);
-        string format = Format(data);
+        string format = Format(data, d);
         return JsonSerializer.SerializeToUtf8Bytes(new Project(format, json.RootElement, Entries(d, bank, data), data));
     }
 
     public static (AnimationDocument Document, PictureBank Pictures, StudioData Data) Read(byte[] bytes)
     {
         var file = JsonSerializer.Deserialize<Project>(bytes);
-        if (file?.images == null || file.format != Format(file.studio))
+        if (file?.images == null || file.project.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("편집용 .kedmotion 파일을 선택하세요.");
         var d = AnimationDocument.Load(file.project.GetRawText());
+        if (file.format != Format(file.studio, d)) throw new InvalidDataException("편집 파일의 형식 번호를 확인하세요.");
         Motion.Validate(d);
         var bank = new PictureBank();
         try

@@ -17,7 +17,7 @@ internal sealed partial class MainWindow
     private readonly HashSet<string> openSections = ["변환", "정렬과 맞추기", "컨트롤 표시"];
     private readonly TextBlock keyCount = Label("", Accent, 12, true);
     private static bool Percent(string property) => property.StartsWith("fx.") || property.StartsWith("scale.") || property.StartsWith("color.") || property is "opacity" or "shader.wipe";
-    private static string Unit(string property) => Percent(property) ? "%" : property.StartsWith("rotation.") ? "°" :
+    private static string Unit(string property) => Percent(property) || property == MotionPath.Progress ? "%" : property.StartsWith("rotation.") ? "°" :
         property.StartsWith("size.") || property.StartsWith("position.") || property.StartsWith("pivot.") ? "px" : "";
     private string DisplayValue(string property) => Number(Session.Number(property) * (Percent(property) ? 100d : 1));
     private TextBox? frame;
@@ -183,15 +183,22 @@ internal sealed partial class MainWindow
             var box = Field(DisplayValue(property), text => s.Set(property, (float)(Parse(text) / (Percent(property) ? 100 : 1))), true);
             box.IsEnabled = !s.ReadOnly;
             var key = Btn("◇", () => Change(() => s.PutKey(property)), "키 생성 또는 선택   K");
+            if (n.HasPath() && MotionPath.IsAxis(property))
+            {
+                ToolTip.SetTip(box, "현재 진행률의 경로 지점입니다. 같은 진행률을 지나는 모든 시각에 반영됩니다.");
+                ToolTip.SetTip(key, "현재 경로에 지점 삽입");
+            }
             key.IsEnabled = !s.ReadOnly;
             box.Name = "Edit_" + property.Replace('.', '_');
             fields[property] = (title, box, key);
             Add(Line("85,*,28,32", title, box, Label(" " + Unit(property), Quiet, 11), key));
         }
+        if (n.HasPath() && Section("모션 경로")) PathTools(Add, Property);
         if (Section("부분 합성")) AddMix(Add, Property);
         if (n.Rest.ContainsKey("shader.wipe")) Property("shader.wipe");
         if (Section("변환"))
             foreach (string property in new[] { "position.x", "position.y", "rotation.z", "scale.x", "scale.y", "opacity" }) Property(property);
+        if (!n.HasPath() && Section("모션 경로")) PathTools(Add, Property);
         if (Section("크기 · 피벗 · 마스크"))
             foreach (string property in new[] { "size.x", "size.y", "pivot.x", "pivot.y", "drawOrder", "mask" }) Property(property);
         if (n.Rest.ContainsKey("color.r") && Section("색상과 알파"))
@@ -265,6 +272,16 @@ internal sealed partial class MainWindow
 
     private void IndicateKey(Button button, string property)
     {
+        if (Session.Selected.HasPath() && MotionPath.IsAxis(property))
+        {
+            float progress = Math.Clamp(Session.Number(MotionPath.Progress), 0, 100);
+            var path = Session.Display.Rules.Single(r => r.Target.Node == Session.NodeId && r.Target.Property == property);
+            bool point = path.Mapping!.Keys.Any(k => (float)k.Input == progress);
+            button.Content = point ? "●" : "○";
+            button.Foreground = Brush(point ? "#FFCC83" : Accent);
+            button.Background = Brush(point ? "#49302F" : ButtonFill);
+            return;
+        }
         var track = Session.Display.Track(Session.NodeId, property);
         bool here = Motion.Keys(track).Any(k => Motion.Same(k.Time, Session.Time));
         button.Content = here ? "◆" : "◇";

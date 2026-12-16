@@ -55,7 +55,7 @@ internal sealed partial class MainWindow
             {
                 Session.Selection.Clear();
                 Session.Channels.Clear();
-                Session.Channels.UnionWith(["position.x", "position.y", "rotation.z", "scale.x", "scale.y"]);
+                Session.Channels.UnionWith(Session.Planar);
                 Session.Property = "position.x";
                 Refresh();
             }, "위치·회전·배율 5채널 선택")), Deep);
@@ -63,9 +63,15 @@ internal sealed partial class MainWindow
 
     private Control TreeTabs()
     {
-        Button Tab(string text, int index) => Btn(text, () => { treeMode = index; BuildHierarchy(); });
+        Button Tab(string text, int index)
+        {
+            var tab = Btn(text, () => { treeMode = index; BuildHierarchy(); });
+            tab.Padding = new Thickness(3, 4);
+            return tab;
+        }
         rigTab = Tab("변환", 0); displayTab = Tab("레이어", 1); setsTab = Tab("선택 세트", 2);
-        return Line("*,4,*,4,1.3*", displayTab, new Border(), rigTab, new Border(), setsTab);
+        pickerTab = Tab("피커", 3);
+        return Line("1.1*,3,*,3,1.45*,3,*", displayTab, new Border(), rigTab, new Border(), setsTab, new Border(), pickerTab);
     }
 
     private void ShowSets()

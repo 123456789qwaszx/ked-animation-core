@@ -50,6 +50,7 @@ jobs:
           }
           $projects = @(Get-ChildItem artifacts/examples/Production/*.kedmotion)
           if ($projects.Count -ne 10) { throw "Expected five projects and their revisions" }
+          $projects += (Get-Item artifacts/examples/Orbit.kedmotion)
           foreach ($project in $projects) {
             $application = Start-Process -FilePath (Resolve-Path artifacts/studio/Ked.Animation.Studio.exe) -ArgumentList ('"' + $project.FullName + '"') -PassThru
             try {
@@ -70,6 +71,8 @@ jobs:
           }
           Get-ChildItem artifacts/studio/*.pdb | Remove-Item
           Copy-Item artifacts/examples/GoldenHour*.* artifacts/studio/
+          Copy-Item artifacts/examples/Orbit.kedmotion, artifacts/examples/Orbit.motion.json artifacts/studio/
+          Copy-Item docs/STUDIO-M07.1.md artifacts/studio/
           Copy-Item artifacts/examples/Counter.kedmotion, artifacts/examples/Counter.motion.json artifacts/studio/
           New-Item -ItemType Directory -Force artifacts/studio/Reference
           Copy-Item artifacts/examples/Counter-*f.png, artifacts/examples/KED-Motion-Placements.png artifacts/studio/Reference/
@@ -87,6 +90,6 @@ jobs:
           Copy-Item docs/STUDIO-M06.md, docs/STUDIO-M06.5.md artifacts/studio/
       - uses: actions/upload-artifact@v4
         with:
-          name: KED-Motion-Studio-0.8.0-rc.2-win-x64
+          name: KED-Motion-Studio-0.9.0-preview.1-win-x64
           path: artifacts/studio/
           if-no-files-found: error

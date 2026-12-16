@@ -32,6 +32,7 @@ internal sealed partial class StudioData
     public void Sync(AnimationDocument d)
     {
         var ids = d.Nodes.Select(n => n.Id).ToHashSet();
+        SyncPoses(d, ids);
         foreach (var n in d.Nodes) Links.TryAdd(n.Id, new(n.ParentId ?? "", n.ParentId ?? ""));
         foreach (string id in Links.Keys.Where(k => !ids.Contains(k)).ToArray())
         {
@@ -70,6 +71,7 @@ internal sealed partial class StudioData
                 throw new InvalidDataException("선택 세트의 이름 또는 참조를 확인하세요.");
         if (Art == null || Art.Any(k => k.Key is "" or Motion.Solid || k.Value == null || string.IsNullOrWhiteSpace(k.Value.Hash)))
             throw new InvalidDataException("원화 ID와 버전을 확인하세요.");
+        ValidatePoses(d);
         Arrangement?.Validate(d);
         var layout = new SceneLayout(asset.Rig.Nodes, RenderLinks(d), CompileMix());
         CompositeLayer.CheckChannels(layout.Composition, asset.Rig.RestPose());

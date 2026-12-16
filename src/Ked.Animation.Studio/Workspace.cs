@@ -14,7 +14,7 @@ internal sealed partial class MainWindow
         switchView = Btn("", () => Change(SwitchView), "공통 키는 원본에서만 편집합니다.", Active, Accent);
         var examples = new ComboBox
         {
-            Name = "ProductionExamples", ItemsSource = Demo.Examples.Select(ex => ex.Title).ToArray(),
+            Name = "ProductionExamples", ItemsSource = Demo.Examples.Select(ex => ex.Title).Append(Demo.OrbitTitle).ToArray(),
             PlaceholderText = "제작 예제", Height = 29, MinHeight = 0, Width = 106, FontSize = 12,
             Foreground = Brush(Accent), Background = Brush(Active), Padding = new Thickness(8, 3)
         };
@@ -24,6 +24,16 @@ internal sealed partial class MainWindow
             if (index < 0) return;
             examples.SelectedIndex = -1;
             if (!await MayLeave()) return;
+            if (index == Demo.Examples.Length)
+            {
+                Switch(Demo.Orbit(), Demo.OrbitTitle);
+                treeMode = 3;
+                stage.Trail = stage.Ghosts = timeline.Graph = true;
+                stage.GhostFrames = 6;
+                Refresh();
+                Notify("궤적 고정 후 가속을 눌러 보세요. 피커에서 별 둘을 고르면 별만 포즈가 바뀝니다.");
+                return;
+            }
             var example = Demo.Examples[index];
             var session = example.Create();
             session.Seek(session.Document.Seconds(example.Frame));
@@ -103,6 +113,8 @@ internal sealed partial class MainWindow
         Highlight(rigTab, treeMode == 0);
         Highlight(displayTab, treeMode == 1);
         Highlight(setsTab, treeMode == 2);
+        Highlight(pickerTab, treeMode == 3);
+        if (treeMode == 3) { ShowPicker(); return; }
         if (treeMode == 2) { ShowSets(); return; }
         bool display = treeMode == 1;
         var tree = Session.Document.Nodes.ToLookup(n => display ? Session.Data.Links[n.Id].Group : n.ParentId ?? "");

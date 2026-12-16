@@ -125,6 +125,7 @@ internal sealed partial class MainWindow : Window
             n.Name += " 복사본";
             n.Id = id;
             d.Nodes.Add(n);
+            MotionPath.CopyRules(copy, d, duplicate.Id, id);
             foreach (var track in copy.Clips[0].Tracks.Where(t => t.Channel.Node == duplicate.Id))
             {
                 track.Id = Guid.NewGuid().ToString("N");

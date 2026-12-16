@@ -7,7 +7,7 @@ internal readonly record struct KeyRef(string Node, string Property, string Id, 
 
 internal static class KeyEdits
 {
-    private static EditableKey Copy(EditableKey k) => new()
+    internal static EditableKey Copy(EditableKey k) => new()
     {
         Id = k.Id,
         Input = k.Input,
@@ -29,7 +29,9 @@ internal static class KeyEdits
         return new AnimationDocument
         {
             FramesPerSecond = source.FramesPerSecond,
-            Rules = source.Rules,
+            Rules = source.Rules.Select(r => nodes.Contains(r.Target.Node)
+                ? new RuleDocument { Id = r.Id, Kind = r.Kind, Source = r.Source, Target = r.Target,
+                    Mapping = new() { Keys = r.Mapping!.Keys.Select(Copy).ToList() } } : r).ToList(),
             Layers = source.Layers,
             Nodes = source.Nodes.Select(n => nodes.Contains(n.Id) ? new NodeDocument
             { Id = n.Id, Name = n.Name, ParentId = n.ParentId, Rest = new(n.Rest) } : n).ToList(),

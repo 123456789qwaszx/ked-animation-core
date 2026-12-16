@@ -190,6 +190,11 @@ internal sealed partial class MainWindow
         treeMode = next.Data.Guides.Count == 0 ? 1 : 0;
         search.Text = "";
         setName = "";
+        ResetPicker();
+        stage.ResetReferences();
+        editingPoint = null;
+        openSections.Remove("모션 경로");
+        if (next.Document.Rules.Count > 0) openSections.Add("모션 경로");
         stage.Fit();
         timeline.Fit();
         timeline.Graph = timeline.Compare = false;

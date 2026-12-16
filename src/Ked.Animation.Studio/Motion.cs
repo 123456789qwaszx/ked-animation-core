@@ -11,6 +11,7 @@ internal static class Motion
     public const string Solid = "$solid";
     public static readonly Dictionary<string, string> Labels = new()
     {
+        [MotionPath.Progress] = "진행률",
         ["position.x"] = "위치 X",
         ["position.y"] = "위치 Y",
         ["rotation.z"] = "회전 Z",
@@ -44,7 +45,7 @@ internal static class Motion
         var n = new NodeDocument { Name = name };
         foreach (var property in Labels.Keys)
         {
-            if (property is "sprite" or "shader.wipe" || property.StartsWith("fx.") || sprite == null && property.StartsWith("color.")) continue;
+            if (property is "sprite" or "shader.wipe" or MotionPath.Progress || property.StartsWith("fx.") || sprite == null && property.StartsWith("color.")) continue;
             n.Rest[property] = property.StartsWith("scale.") || property.StartsWith("color.") || property == "opacity" ? 1f : 0f;
         }
         n.Rest["size.x"] = width;
@@ -73,12 +74,13 @@ internal static class Motion
             p.ClipId != d.Clips[0].Id || p.Start != 0 || p.Length != null || p.Speed != 1 ||
             p.FadeIn != 0 || p.FadeOut != 0 || p.Weight != 1 || p.WeightCurve != null ||
             p.Targets.Count != 0 || p.Mask != null || p.Mode != null || p.SourceIn != 0 || p.SourceOut != null ||
-            p.Playback != PlaybackMode.Once || d.Rules.Count != 0 ||
+            p.Playback != PlaybackMode.Once ||
             d.Clips[0].Tracks.Any(t => t.Mode != MixMode.Override) ||
             d.Clips[0].Markers.Count(m => m.Name == "end") != 1 ||
             !d.Clips[0].Markers.Any(m => m.Name == "end" && m.Time == d.Clips[0].Duration) ||
             d.FramesPerSecond is < 1 or > 240 || d.Clips[0].Duration > 3600)
             throw new InvalidDataException("지원하는 Studio 타임라인 형식이 아닙니다. 길이는 최대 1시간, FPS는 1~240입니다.");
+        MotionPath.Validate(d);
         // The view walks the hierarchy recursively. Check nesting before any window is built.
         var parents = d.Nodes.ToDictionary(n => n.Id, n => n.ParentId);
         foreach (var node in d.Nodes)
@@ -179,6 +181,7 @@ internal static class Motion
     {
         if (d.Nodes.Count == 1) throw new InvalidOperationException("노드를 하나 이상 유지하세요.");
         if (d.Nodes.Any(n => n.ParentId == id)) throw new InvalidOperationException("자식 노드의 부모를 먼저 바꾸세요.");
+        d.Rules.RemoveAll(r => r.Target.Node == id);
         d.Nodes.RemoveAll(n => n.Id == id);
         d.Clips[0].Tracks.RemoveAll(t => t.Channel.Node == id);
     }

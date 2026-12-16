@@ -131,28 +131,79 @@ internal sealed partial class Stage
         c.DrawLine(center.X, center.Y - 9 / scale, center.X, center.Y + 9 / scale, pen);
     }
 
+    internal static readonly int[] GhostSteps = [0, 1, 3, 6, 12];
+    internal int GhostFrames { get; set; }
+    private (string Node, AnimationAsset Asset)? reference;
+    internal bool HasReference => reference?.Node == S.NodeId;
+
+    internal void ResetReferences()
+    {
+        reference = null;
+        GhostFrames = 0;
+    }
+
+    // The committed asset is immutable, so the old path remains stable even during a handle drag.
+    internal void ToggleReference() => reference = HasReference ? null : (S.NodeId, S.Player.Asset);
+
+    internal (double? Previous, double? Next) GhostTimes()
+    {
+        if (GhostFrames > 0)
+        {
+            double delta = S.Document.Seconds(GhostFrames);
+            return (S.Time >= delta - 1e-8 ? Math.Max(0, S.Time - delta) : null,
+                S.Time + delta <= S.Duration + 1e-8 ? Math.Min(S.Duration, S.Time + delta) : null);
+        }
+        var hierarchy = new HashSet<string>();
+        for (string? id = S.NodeId; id != null; id = S.Display.Nodes.Single(n => n.Id == id).ParentId)
+            hierarchy.Add(id);
+        var times = S.Display.Clips[0].Tracks.Where(t => hierarchy.Contains(t.Channel.Node))
+            .SelectMany(Motion.Keys).Select(k => (double?)k.Time).ToList();
+        return (times.Where(t => t < S.Time - 1e-8).Max(), times.Where(t => t > S.Time + 1e-8).Min());
+    }
+
     private void DrawReference(SKCanvas canvas, SKRect clip)
     {
         var asset = S.Previewing ? S.Display.Compile(preview: true) : S.Player.Asset;
         var frame = asset.Rig.CreateFrame();
-        var times = S.Display.Clips[0].Tracks.Where(t => t.Channel.Node == S.NodeId && t.Channel.Property != "sprite")
-            .SelectMany(Motion.Keys).Select(k => k.Time).Distinct().OrderBy(t => t).ToList();
         canvas.Save();
         canvas.ClipRect(clip);
         using var pen = new SKPaint { IsAntialias = true, StrokeWidth = 1.3f / scale, Color = SKColor.Parse("#dffff0b2") };
         if (Trail)
         {
-            using var path = new SKPath();
-            int samples = (int)Math.Clamp((S.Out - S.In) * S.Fps, 2, 180);
-            for (int i = 0; i <= samples; i++)
+            void Trace(AnimationAsset source, bool previous)
             {
-                asset.Evaluate(S.In + (S.Out - S.In) * i / samples, frame);
-                var p = Project(frame[S.NodeId].World).MapPoint(0, 0);
-                if (i == 0) path.MoveTo(p); else path.LineTo(p);
-                if (i % 3 == 0) canvas.DrawCircle(p, 2.5f / scale, pen);
+                var sample = source.Rig.CreateFrame();
+                SKPoint At(double t)
+                {
+                    source.Evaluate(t, sample);
+                    return Project(sample[S.NodeId].World).MapPoint(0, 0);
+                }
+                using var path = new SKPath();
+                int samples = (int)Math.Clamp(Math.Round((S.Out - S.In) * S.Fps), 2, 180);
+                pen.Style = previous ? SKPaintStyle.Stroke : SKPaintStyle.Fill;
+                pen.Color = SKColor.Parse(previous ? "#E5C0A6FF" : "#F6FFF0B2");
+                for (int i = 0; i <= samples; i++)
+                {
+                    var p = At(S.In + (S.Out - S.In) * i / samples);
+                    if (i == 0) path.MoveTo(p); else path.LineTo(p);
+                    if (i % (samples <= 30 ? 1 : 3) == 0) canvas.DrawCircle(p, (previous ? 4.4f : 2.5f) / scale, pen);
+                }
+                pen.Style = SKPaintStyle.Stroke;
+                canvas.DrawPath(path, pen);
+                if (previous)
+                {
+                    var p = At(S.Time);
+                    pen.StrokeWidth = 2 / scale;
+                    canvas.DrawCircle(p, 8 / scale, pen);
+                    canvas.DrawLine(p, Project(S.Player.Frame[S.NodeId].World).MapPoint(0, 0), pen);
+                    pen.Style = SKPaintStyle.Fill;
+                    using var font = new SKFont(GuideFace, 12 / scale);
+                    canvas.DrawText("기준", p.X + 10 / scale, p.Y - 8 / scale, SKTextAlign.Left, font, pen);
+                    pen.StrokeWidth = 1.3f / scale;
+                }
             }
-            pen.Style = SKPaintStyle.Stroke;
-            canvas.DrawPath(path, pen);
+            if (reference is { } held && HasReference) Trace(held.Asset, true);
+            Trace(asset, false);
         }
         if (Ghosts)
         {
@@ -177,8 +228,9 @@ internal sealed partial class Stage
                 }
                 canvas.Restore();
             }
-            Ghost(times.LastOrDefault(t => t < S.Time - 1e-8, -1), "#bf7dd7ff");
-            Ghost(times.FirstOrDefault(t => t > S.Time + 1e-8, -1), "#bfffae83");
+            var (previous, next) = GhostTimes();
+            if (previous.HasValue) Ghost(previous.Value, "#bf7dd7ff");
+            if (next.HasValue) Ghost(next.Value, "#bfffae83");
         }
         canvas.Restore();
     }

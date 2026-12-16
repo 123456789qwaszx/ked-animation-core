@@ -182,6 +182,15 @@ internal sealed partial class Session : IDisposable
         player.Pause();
         var copy = KeyEdits.Draft(Document, SelectedIds);
         change(copy);
+        // Editing the current point changes the spatial mapping itself, not a pose override.
+        if (copy.Rules.Any(r => Includes(r.Target.Node)))
+        {
+            var view = new TimelinePlayer(copy.Compile(preview: true));
+            view.Seek(Time);
+            draft = copy;
+            preview = view;
+            return;
+        }
         if (dragPlayer?.Asset != player.Asset) dragPlayer = new TimelinePlayer(player.Asset);
         dragPose.Clear();
         foreach (var node in copy.Nodes.Where(n => Includes(n.Id)))
@@ -224,7 +233,7 @@ internal sealed partial class Session : IDisposable
 
     public void Set(string property, PropertyValue value)
     {
-        if (Multi && value.Number is { } number)
+        if ((Multi || Selected.HasPath() && MotionPath.IsAxis(property)) && value.Number is { } number)
         {
             RequireAllWritable();
             Edit(d =>
@@ -261,6 +270,12 @@ internal sealed partial class Session : IDisposable
         {
             if (!n.Rest.ContainsKey(property)) throw new InvalidOperationException(n.Name + "에 해당 속성이 없습니다.");
             if (!key && value == Original(id, property)) continue;
+            if (n.HasPath() && MotionPath.IsAxis(property))
+            {
+                if (!record) throw Animated();
+                MotionPath.SetPoint(d, id, property, Original(id, MotionPath.Progress), value);
+                continue;
+            }
             if (!record && d.Track(id, property) != null) throw Animated();
             if (record) GuardAdjacentPoses(d, id, property);
             Motion.Set(d, id, property, Time, value, record);
@@ -272,11 +287,12 @@ internal sealed partial class Session : IDisposable
     {
         if (channel.StartsWith("fx.") || Document.Track(id, channel) != null || !channel.Contains('.')) return;
         string family = channel[..(channel.LastIndexOf('.') + 1)];
-        var siblings = Keys().Where(k => k.Node == id && k.Property.StartsWith(family, StringComparison.Ordinal)).ToArray();
+        var siblings = Document.Clips[0].Tracks.Where(t => t.Channel.Node == id &&
+            t.Channel.Property.StartsWith(family, StringComparison.Ordinal)).SelectMany(Motion.Keys).ToArray();
         var before = siblings.Where(k => k.Time < Time).OrderByDescending(k => k.Time).FirstOrDefault();
         var after = siblings.Where(k => k.Time > Time).OrderBy(k => k.Time).FirstOrDefault();
         foreach (var neighbour in new[] { before, after })
-            if (neighbour.Property != null && !Motion.Same(neighbour.Time, Time))
+            if (neighbour.Id != null && !Motion.Same(neighbour.Time, Time))
                 Motion.Set(draftDocument, id, channel, neighbour.Time, Document.Nodes.Single(n => n.Id == id).Rest[channel], true);
     }
 
@@ -300,6 +316,11 @@ internal sealed partial class Session : IDisposable
                 {
                     if (!d.Nodes.Single(n => n.Id == id).Rest.ContainsKey(property))
                         throw new InvalidOperationException("선택한 대상에 없는 속성입니다.");
+                    if (MotionPath.IsAxis(property) && d.Nodes.Single(n => n.Id == id).HasPath())
+                    {
+                        MotionPath.SetPoint(d, id, property, Original(id, MotionPath.Progress), Original(id, property));
+                        continue;
+                    }
                     var track = d.Track(id, property);
                     if (Motion.Keys(track).Any(k => Motion.Same(k.Time, Time))) continue;
                     if (track?.Curve is { } c && Time > c.Keys.Min(k => k.Input) && Time < c.Keys.Max(k => k.Input))
