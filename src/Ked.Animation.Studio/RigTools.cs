@@ -28,14 +28,14 @@ internal sealed partial class MainWindow
     {
         var s = Session;
         int locked = s.SelectedIds.Count(s.Locked.Contains);
-        string channels = s.Channels.Count > 1 ? $"{s.Channels.Count}채널" : Motion.Labels[s.Property];
-        string label = locked == 0 ? "원본" : $"잠금 {locked}";
+        string channels = s.Channels.Count > 1 ? $"{s.Channels.Count}채널" : Motion.Label(s.Property);
+        string label = locked == 0 ? s.ActiveCorrection?.Name ?? "원본" : $"잠금 {locked}";
         if (s.Data.Arrangement != null) label += $" · {s.Data.Arrangement.Shots.Length}곳 반영";
         scope.Text = $"{label}  ·  {s.SelectedIds.Count}개 선택  ·  {channels}";
         scope.Foreground = Brush(locked > 0 ? Orange : Accent);
-        string properties = string.Join(", ", s.ActiveChannels.Select(p => Motion.Labels[p]));
-        string action = locked > 0 ? "잠긴 대상을 제외하거나 잠금을 해제하세요." : "K와 트윈은 원본 클립에 키를 기록합니다.";
-        ToolTip.SetTip(scope, $"원본 클립  {s.Document.Clips[0].Name}\n활성  {s.Selected.Name} / {Motion.Labels[s.Property]}\n선택 채널  {properties}\n{action}");
+        string properties = string.Join(", ", s.ActiveChannels.Select(p => Motion.Label(p)));
+        string action = locked > 0 ? "잠긴 대상을 제외하거나 잠금을 해제하세요." : s.ActiveCorrection is { } a ? $"K와 트윈은 ‘{a.Name}’에 기록합니다." : "K와 트윈은 원본 클립에 키를 기록합니다.";
+        ToolTip.SetTip(scope, $"원본 클립  {s.Document.Clips[0].Name}\n활성  {s.Selected.Name} / {Motion.Label(s.Property)}\n선택 채널  {properties}\n{action}");
     }
 
     private Control RigBar()
@@ -66,12 +66,15 @@ internal sealed partial class MainWindow
         Button Tab(string text, int index)
         {
             var tab = Btn(text, () => { treeMode = index; BuildHierarchy(); });
-            tab.Padding = new Thickness(3, 4);
+            tab.Padding = new Thickness(1, 4);
+            tab.FontSize = 11;
             return tab;
         }
         rigTab = Tab("변환", 0); displayTab = Tab("레이어", 1); setsTab = Tab("선택 세트", 2);
         pickerTab = Tab("피커", 3);
-        return Line("1.1*,3,*,3,1.45*,3,*", displayTab, new Border(), rigTab, new Border(), setsTab, new Border(), pickerTab);
+        correctionTab = Tab("보정", 4);
+        correctionTab.Name = "Corrections";
+        return Line("1.22*,2,*,2,1.6*,2,*,2,*", displayTab, new Border(), rigTab, new Border(), setsTab, new Border(), pickerTab, new Border(), correctionTab);
     }
 
     private void ShowSets()
@@ -84,7 +87,7 @@ internal sealed partial class MainWindow
         nodes.Children.Add(Box(Label("노드, 채널과 활성 속성을 함께 저장", Quiet, 11), SurfaceColor, 2, 5));
         foreach (var set in Session.Data.Sets)
         {
-            var restore = Btn(set.Name, () => { Session.Recall(set); Refresh(); }, string.Join(" · ", set.Channels.Select(p => Motion.Labels[p])));
+            var restore = Btn(set.Name, () => { Session.Recall(set); Refresh(); }, string.Join(" · ", set.Channels.Select(p => Motion.Label(p))));
             restore.Content = Line("*,Auto", Label(set.Name), Label($"{set.Nodes.Length} 개", Quiet, 11));
             restore.HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
             nodes.Children.Add(Line("*,4,32", restore, new Border(), Btn("×", () => Change(() =>

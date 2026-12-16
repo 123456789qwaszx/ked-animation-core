@@ -12,17 +12,18 @@ internal static class MotionPath
     public static bool IsAxis(string property) => property is "position.x" or "position.y";
     public static bool HasPath(this NodeDocument node) => node.Rest.ContainsKey(Progress);
 
-    // Only the two local position channels may be driven. A second time track on
-    // either channel would look editable but its output would be overwritten.
+    public static bool IsPathRule(RuleDocument r) => r.Kind == RuleKind.DrivenKey &&
+        IsAxis(r.Target.Property) && r.Source == new ChannelRef(r.Target.Node, Progress);
+
     public static void Validate(AnimationDocument d)
     {
         var nodes = d.Nodes.Where(HasPath).Select(n => n.Id).ToHashSet();
-        if (d.Rules.Count != nodes.Count * 2 || d.Rules.Any(r =>
-            r.Kind != RuleKind.DrivenKey || !nodes.Contains(r.Target.Node) || !IsAxis(r.Target.Property)
-            || r.Source != new ChannelRef(r.Target.Node, Progress) ||
+        var rules = d.Rules.Where(IsPathRule).ToArray();
+        if (rules.Length != nodes.Count * 2 || rules.Any(r =>
+            !nodes.Contains(r.Target.Node) ||
             r.Mapping is not { Before: InfinityMode.Hold, After: InfinityMode.Hold, Keys.Count: > 0 } curve ||
             curve.Keys.Any(k => k.Input < 0 || k.Input > 100)) ||
-            d.Rules.Select(r => r.Target).Distinct().Count() != d.Rules.Count)
+            rules.Select(r => r.Target).Distinct().Count() != rules.Length)
             throw new InvalidDataException("모션 경로의 진행률과 두 위치 곡선을 확인하세요.");
         foreach (string id in nodes)
         {
@@ -37,6 +38,8 @@ internal static class MotionPath
     {
         var node = d.Nodes.Single(n => n.Id == id);
         if (node.HasPath()) throw new InvalidOperationException("이미 경로를 사용 중입니다.");
+        if (d.Rules.Any(r => r.Target.Node == id && IsAxis(r.Target.Property)))
+            throw new InvalidOperationException("위치 축의 리그 연결 또는 제한을 먼저 해제하세요.");
         var times = Axes.SelectMany(p => Motion.Keys(d.Track(id, p))).Select(k => k.Time).Distinct().Order().ToArray();
         if (times.Length < 2) throw new InvalidOperationException("서로 다른 두 시각에 위치 키를 먼저 찍으세요.");
         double first = times[0], last = times[^1];
@@ -74,7 +77,7 @@ internal static class MotionPath
 
     public static void SetPoint(AnimationDocument d, string id, string axis, float progress, float value)
     {
-        var curve = d.Rules.Single(r => r.Target == new ChannelRef(id, axis)).Mapping!;
+        var curve = d.Rules.Single(r => IsPathRule(r) && r.Target == new ChannelRef(id, axis)).Mapping!;
         // The runtime driver uses float thresholds. Reuse the original key even at a rounded boundary.
         var input = Math.Clamp(progress, 0, 100);
         var key = curve.Keys.Find(k => (float)k.Input == input);
@@ -92,24 +95,13 @@ internal static class MotionPath
         key.Value = value;
     }
 
-    // Unique editable IDs are required for each duplicate and each placement in a compiled timeline.
-    public static void CopyRules(AnimationDocument source, AnimationDocument dest, string from, string to)
-    {
-        foreach (var rule in source.Rules.Where(r => r.Target.Node == from).ToArray())
-        {
-            var shape = rule.Mapping!.Keys.Select(KeyEdits.Copy).ToList();
-            foreach (var k in shape) k.Id = Guid.NewGuid().ToString("N");
-            dest.Rules.Add(new() { Kind = RuleKind.DrivenKey, Source = new(to, Progress),
-                Target = new(to, rule.Target.Property), Mapping = new() { Keys = shape } });
-        }
-    }
 }
 
 internal sealed partial class Session
 {
     public void EditPath(Pace pace)
     {
-        RequireWritable();
+        RequireBase();
         if (Multi) throw new InvalidOperationException("경로를 편집할 대상 한 개를 선택하세요.");
         Edit(d =>
         {
@@ -119,12 +111,12 @@ internal sealed partial class Session
         SelectChannel(MotionPath.Progress, false);
     }
 
-    public float[] PathPoints() => Document.Rules.Where(r => r.Target.Node == NodeId)
+    public float[] PathPoints() => Document.Rules.Where(r => MotionPath.IsPathRule(r) && r.Target.Node == NodeId)
         .SelectMany(r => r.Mapping!.Keys).Select(k => (float)k.Input).Distinct().Order().ToArray();
 
     public void EditPoint(float progress, float? x, float? y)
     {
-        RequireWritable();
+        RequireBase();
         if (Multi || !Selected.HasPath() || !(progress >= 0 && progress <= 100))
             throw new InvalidOperationException("경로가 있는 대상 한 개와 0~100% 지점을 선택하세요.");
         Edit(d =>
@@ -133,7 +125,7 @@ internal sealed partial class Session
             if (y.HasValue) MotionPath.SetPoint(d, NodeId, "position.y", progress, y.Value);
             if (x.HasValue || y.HasValue) return;
             if (progress is 0 or 100) throw new InvalidOperationException("경로의 양 끝점은 유지하세요.");
-            foreach (var r in d.Rules.Where(r => r.Target.Node == NodeId))
+            foreach (var r in d.Rules.Where(r => MotionPath.IsPathRule(r) && r.Target.Node == NodeId))
             {
                 var keys = r.Mapping!.Keys;
                 keys.RemoveAll(k => (float)k.Input == progress);
@@ -144,8 +136,11 @@ internal sealed partial class Session
 
     public void BakePath()
     {
-        RequireWritable();
+        RequireBase();
         if (Multi || !Selected.HasPath()) throw new InvalidOperationException("경로가 있는 대상 한 개를 선택하세요.");
+        if (Data.Adjustments.Any(a => a.Track(new(NodeId, MotionPath.Progress)) != null) ||
+            Document.Rules.Any(r => !MotionPath.IsPathRule(r) && r.Source == new ChannelRef(NodeId, MotionPath.Progress)))
+            throw new InvalidOperationException("진행률의 보정 키와 리그 연결을 먼저 정리하세요.");
         var track = Document.Track(NodeId, MotionPath.Progress)!;
         double start = track.Curve!.Keys.Min(k => k.Input), end = track.Curve.Keys.Max(k => k.Input);
         if (track.Curve.Before != InfinityMode.Hold || track.Curve.After != InfinityMode.Hold)
@@ -156,7 +151,7 @@ internal sealed partial class Session
         var frame = player.Asset.Rig.CreateFrame();
         Edit(d =>
         {
-            var axes = d.Rules.Where(r => r.Target.Node == NodeId).Select(r => new TrackDocument { Channel = r.Target, Curve = new() }).ToArray();
+            var axes = d.Rules.Where(r => MotionPath.IsPathRule(r) && r.Target.Node == NodeId).Select(r => new TrackDocument { Channel = r.Target, Curve = new() }).ToArray();
             foreach (double time in times)
             {
                 // The same frame can arrive as an exact key and as a rounded frame quotient.
@@ -165,7 +160,7 @@ internal sealed partial class Session
                 foreach (var axis in axes)
                     axis.Curve!.Keys.Add(new() { Input = time, Value = frame.Pose[new(NodeId, axis.Channel.Property)].Number });
             }
-            d.Rules.RemoveAll(r => r.Target.Node == NodeId);
+            d.Rules.RemoveAll(r => MotionPath.IsPathRule(r) && r.Target.Node == NodeId);
             d.Nodes.Single(n => n.Id == NodeId).Rest.Remove(MotionPath.Progress);
             d.Clips[0].Tracks.RemoveAll(t => t.Channel == track.Channel);
             d.Clips[0].Tracks.AddRange(axes);

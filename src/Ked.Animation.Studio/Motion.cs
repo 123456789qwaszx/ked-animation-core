@@ -40,6 +40,11 @@ internal static class Motion
         ["sprite"] = "이미지"
     };
 
+    public static bool IsCustom(string key) => key.StartsWith("user.", StringComparison.Ordinal) &&
+        key.Length is > 5 and <= 37 && key[5..].Trim() == key[5..] &&
+        key[5..].All(c => char.IsLetterOrDigit(c) || c is ' ' or '_' or '-');
+    public static string Label(string key) => IsCustom(key) ? key[5..] : Labels[key];
+
     public static NodeDocument Node(string name, string? sprite = null, float width = 480, float height = 270)
     {
         var n = new NodeDocument { Name = name };
@@ -81,6 +86,7 @@ internal static class Motion
             d.FramesPerSecond is < 1 or > 240 || d.Clips[0].Duration > 3600)
             throw new InvalidDataException("지원하는 Studio 타임라인 형식이 아닙니다. 길이는 최대 1시간, FPS는 1~240입니다.");
         MotionPath.Validate(d);
+        RigEditing.ValidateRules(d);
         // The view walks the hierarchy recursively. Check nesting before any window is built.
         var parents = d.Nodes.ToDictionary(n => n.Id, n => n.ParentId);
         foreach (var node in d.Nodes)
@@ -91,7 +97,7 @@ internal static class Motion
             if (string.IsNullOrWhiteSpace(node.Name) || node.Rest.ContainsKey("shader.wipe") && !node.Rest.ContainsKey("sprite"))
                 throw new InvalidDataException("노드 이름 또는 와이프 대상을 확인하세요.");
             foreach (var (key, value) in node.Rest)
-                if (!Labels.ContainsKey(key) || (key == "sprite" ? value.Token == null : value.Number == null))
+                if (!Labels.ContainsKey(key) && !IsCustom(key) || (key == "sprite" ? value.Token == null : value.Number == null))
                     throw new InvalidDataException("지원하지 않는 채널입니다. " + key);
             if (Node("", node.Rest.ContainsKey("sprite") ? Solid : null).Rest.Keys.Except(node.Rest.Keys).Any())
                 throw new InvalidDataException("필수 속성이 없습니다. " + node.Name);
@@ -181,6 +187,8 @@ internal static class Motion
     {
         if (d.Nodes.Count == 1) throw new InvalidOperationException("노드를 하나 이상 유지하세요.");
         if (d.Nodes.Any(n => n.ParentId == id)) throw new InvalidOperationException("자식 노드의 부모를 먼저 바꾸세요.");
+        if (d.Rules.Any(r => r.Source?.Node == id && r.Target.Node != id))
+            throw new InvalidOperationException("다른 노드의 리그 입력입니다. 연결을 먼저 해제하세요.");
         d.Rules.RemoveAll(r => r.Target.Node == id);
         d.Nodes.RemoveAll(n => n.Id == id);
         d.Clips[0].Tracks.RemoveAll(t => t.Channel.Node == id);

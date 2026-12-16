@@ -109,6 +109,8 @@ internal static class MotionFile
         Used(d, data).Select(id => new ImageEntry(id, bank[id].Png)).ToArray();
 
     private static string Format(StudioData? data, AnimationDocument d) =>
+        data?.Adjustments?.Count > 0 || d.Rules.Any(r => !MotionPath.IsPathRule(r)) ||
+        d.Nodes.Any(n => n.Rest.Keys.Any(Motion.IsCustom)) ? "ked-motion-project/9" :
         d.Rules.Count > 0 || data?.Poses?.Count > 0 || data?.Picker?.Count > 0 ? "ked-motion-project/8" :
         data == null ? "ked-motion-project/1" :
         data.Arrangement?.Shots?.Any(s => s != null && s.Sizing != SlotSizing.Stretch) == true ? "ked-motion-project/7" :
@@ -122,7 +124,7 @@ internal static class MotionFile
     {
         Motion.Validate(d);
         using var json = JsonDocument.Parse(d.Save());
-        data?.Validate(d, d.Compile());
+        data?.Validate(d, data.CompileSource(d));
         ValidatePictures(d, bank, data);
         string format = Format(data, d);
         return JsonSerializer.SerializeToUtf8Bytes(new Project(format, json.RootElement, Entries(d, bank, data), data));
@@ -139,7 +141,7 @@ internal static class MotionFile
         var bank = new PictureBank();
         try
         {
-            file.studio?.Validate(d, d.Compile());
+            file.studio?.Validate(d, file.studio.CompileSource(d));
             var required = Used(d, file.studio).ToHashSet();
             foreach (var entry in file.images)
                 if (!required.Remove(entry.id) || entry.id != bank.Add(entry.png))
@@ -157,7 +159,7 @@ internal static class MotionFile
     {
         Motion.Validate(d);
         if (data?.Arrangement?.Screen?.Warning is { } warning) throw new InvalidDataException(warning);
-        var asset = d.Compile();
+        var asset = data?.CompileSource(d, export: true) ?? d.Compile();
         var original = data?.Validate(d, asset);
         ValidatePictures(d, bank, data);
         var placed = screenOnly ? ArrangementCompiler.ScreenOnly(d, data?.Arrangement?.Screen ??

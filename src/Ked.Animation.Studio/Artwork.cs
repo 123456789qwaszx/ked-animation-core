@@ -134,7 +134,7 @@ internal sealed partial class Session
             Property = "position.x";
             return;
         }
-        RequireWritable();
+        RequireBase();
         if (!Selected.Rest.ContainsKey("sprite")) throw new InvalidOperationException("그림 레이어를 선택하세요.");
         if (edit == PictureEdit.Default && Document.Track(NodeId, "sprite") != null)
             throw new InvalidOperationException("이미지 키가 있는 레이어입니다. 이미지 키 기록을 사용하세요.");

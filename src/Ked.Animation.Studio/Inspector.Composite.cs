@@ -107,7 +107,7 @@ internal sealed partial class MainWindow
                 gain.Name = "Gain_" + node + "_" + fx.Kind;
                 var reset = Btn("↺", () => Change(() => Write(null)), "원본 색과 강도 복원");
                 reset.IsEnabled = Current() != null;
-                fields.Add(Line("53,*,4,52,19,32", Label(fx.Kind == "wipe" ? "와이프" : Motion.Labels["fx." + fx.Kind],
+                fields.Add(Line("53,*,4,52,19,32", Label(fx.Kind == "wipe" ? "와이프" : Motion.Label("fx." + fx.Kind),
                     reset.IsEnabled ? Accent : Quiet, 12), color, new Border(), gain, Label(" %", Quiet, 11), reset));
             }
         }

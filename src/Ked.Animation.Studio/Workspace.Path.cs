@@ -34,7 +34,7 @@ internal sealed partial class MainWindow
         float progress = inputs[selected];
         TextBox Coordinate(string property)
         {
-            var rule = s.Document.Rules.Single(r => r.Target.Node == node && r.Target.Property == property);
+            var rule = s.Document.Rules.Single(r => MotionPath.IsPathRule(r) && r.Target.Node == node && r.Target.Property == property);
             var value = rule.Mapping!.Build().Evaluate(progress);
             var field = Field(Number(value), input =>
             {

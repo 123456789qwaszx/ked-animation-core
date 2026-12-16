@@ -105,6 +105,7 @@ internal sealed partial class Session
         if (t.CycleSource(Time) is not { } phase) throw new InvalidOperationException("배치의 유지 구간으로 이동하세요.");
         int index = (int)Math.Floor(((Time - t.Hold) * Fps + 1e-8) / ShotTime.Period);
         SwitchView(false, phase);
+        PickCorrection(null);
         cycleIndex = index;
         Select(channel.Node);
         ActivateProperty(channel.Property);
@@ -152,7 +153,7 @@ internal sealed partial class Session
     // Build and validate before touching history. Failed edits must preserve the current clock and redo branch.
     private (TimelinePlayer Player, SceneLayout Layout) BuildView(AnimationDocument d, StudioData meta, bool arrange, double time)
     {
-        var asset = d.Compile(preview: true);
+        var asset = meta.CompileSource(d);
         var layout = meta.Validate(d, asset);
         MotionFile.ValidatePictures(d, Pictures, meta);
         if (meta.Arrangement is { } pair)

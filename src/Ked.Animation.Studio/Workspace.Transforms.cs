@@ -114,7 +114,7 @@ internal sealed partial class MainWindow
             Tool.Scale => "로컬 배율",
             Tool.Pivot => "피벗",
             Tool.Select => "선택",
-            _ => Motion.Labels[Session.Property]
+            _ => Motion.Label(Session.Property)
         };
         target.Text = Bounds.Width < 1230 ? Session.Selected.Name : $"{Session.Selected.Name}    /    {label}";
         foreach (var (mode, button) in toolButtons) Highlight(button, mode == stage.Mode);

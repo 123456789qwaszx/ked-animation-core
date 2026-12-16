@@ -54,14 +54,15 @@ internal sealed partial class Session
     {
         RequireSource();
         if (frames < 1 || frames > Fps * 3600) throw new InvalidDataException("1프레임에서 1시간 사이로 입력하세요.");
-        if (Document.Clips[0].Tracks.Any(t => Locked.Contains(t.Channel.Node)))
+        if (Document.Clips[0].Tracks.Any(t => Locked.Contains(t.Channel.Node)) ||
+            Data.Adjustments.Any(a => a.Tracks.Count > 0 && (a.Locked || a.Tracks.Any(t => Locked.Contains(t.Channel.Node)))))
             throw new InvalidOperationException("트랙이 있는 레이어의 잠금을 먼저 해제하세요.");
         double duration = Document.Seconds(frames);
         double scale = duration / Duration;
-        Commit((d, _) =>
+        Commit((d, meta) =>
         {
             var clip = d.Clips[0];
-            foreach (var track in clip.Tracks)
+            foreach (var track in clip.Tracks.Concat(meta.Adjustments.SelectMany(a => a.Tracks)))
             {
                 if (track.Curve is { } curve)
                     curve.Transform(curve.Keys.Select(k => k.Id), inputScale: scale);

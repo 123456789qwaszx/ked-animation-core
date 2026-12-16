@@ -125,7 +125,11 @@ internal sealed partial class MainWindow : Window
             n.Name += " 복사본";
             n.Id = id;
             d.Nodes.Add(n);
-            MotionPath.CopyRules(copy, d, duplicate.Id, id);
+            foreach (var rule in copy.Rules.Where(r => r.Target.Node == duplicate.Id))
+                d.Rules.Add(RigEditing.CopyRule(rule, node => node == duplicate.Id ? id : node));
+            foreach (var layer in data.Adjustments)
+                foreach (var track in layer.Tracks.Where(t => t.Channel.Node == duplicate.Id).ToArray())
+                    layer.Tracks.Add(new() { Channel = new(id, track.Channel.Property), Curve = RigEditing.CopyCurve(track.Curve!, true) });
             foreach (var track in copy.Clips[0].Tracks.Where(t => t.Channel.Node == duplicate.Id))
             {
                 track.Id = Guid.NewGuid().ToString("N");
@@ -203,9 +207,11 @@ internal sealed partial class MainWindow : Window
         alert.IsVisible = s.Warning != null;
         time.IsVisible = Bounds.Width >= 1250;
         compare.IsVisible = timeline.Graph && !s.Selected.Rest.ContainsKey("shader.wipe");
-        recording.Text = s.ReadOnly ? "잠김" : s.AutoKey ? "포즈 키" : "기본 배치";
+        SampleCorrection();
+        recording.Text = s.ReadOnly ? "잠김" : s.ActiveCorrection != null ? "보정 결과" : s.AutoKey ? "포즈 키" : "기본 배치";
         recording.Foreground = Brush(s.AutoKey && !s.ReadOnly ? "#FFC879" : Quiet);
-        auto.Content = s.AutoKey ? "◆  포즈 키" : "◇  기본 배치";
+        auto.IsEnabled = s.ActiveCorrection == null;
+        auto.Content = s.ActiveCorrection != null ? "◆  보정 키" : s.AutoKey ? "◆  포즈 키" : "◇  기본 배치";
         auto.Foreground = Brush(s.AutoKey ? "#FFD28C" : Ink);
         auto.Background = Brush(s.AutoKey ? "#523F2A" : ButtonFill);
         axes.Content = stage.ParentAxes ? "부모 축" : "화면 축";

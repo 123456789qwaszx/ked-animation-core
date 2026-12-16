@@ -30,8 +30,7 @@ internal static class KeyEdits
         {
             FramesPerSecond = source.FramesPerSecond,
             Rules = source.Rules.Select(r => nodes.Contains(r.Target.Node)
-                ? new RuleDocument { Id = r.Id, Kind = r.Kind, Source = r.Source, Target = r.Target,
-                    Mapping = new() { Keys = r.Mapping!.Keys.Select(Copy).ToList() } } : r).ToList(),
+                ? RigEditing.CopyRule(r) : r).ToList(),
             Layers = source.Layers,
             Nodes = source.Nodes.Select(n => nodes.Contains(n.Id) ? new NodeDocument
             { Id = n.Id, Name = n.Name, ParentId = n.ParentId, Rest = new(n.Rest) } : n).ToList(),
@@ -96,7 +95,7 @@ internal sealed partial class Session
     private List<TrackDocument> clipboard = [];
     public bool HasClipboard => clipboard.Count > 0;
     public HashSet<string> Selection { get; } = [];
-    public IEnumerable<KeyRef> Keys() => Document.Clips[0].Tracks.Where(t => Includes(t.Channel.Node))
+    public IEnumerable<KeyRef> Keys() => KeyDocument.Clips[0].Tracks.Where(t => Includes(t.Channel.Node))
         .SelectMany(t => Motion.Keys(t).Select(k => new KeyRef(t.Channel.Node, t.Channel.Property, k.Id, k.Time)));
 
     public void SelectKeys(IEnumerable<string> ids, bool extend = false)
@@ -110,7 +109,7 @@ internal sealed partial class Session
     {
         RequireAllWritable();
         if (Selection.Count == 0) throw new InvalidOperationException("삭제할 키를 먼저 선택하세요.");
-        Edit(d =>
+        EditMotion(d =>
         {
             foreach (var k in Keys().Where(k => Selection.Contains(k.Id))) Motion.RemoveKey(d, k.Node, k.Property, k.Time);
         });
@@ -119,7 +118,7 @@ internal sealed partial class Session
     public void EditKeys(Action<EditableKey> change)
     {
         RequireAllWritable();
-        Edit(d =>
+        EditMotion(d =>
         {
             foreach (var t in d.Clips[0].Tracks.Where(t => Includes(t.Channel.Node)))
                 foreach (var key in t.Curve?.Keys.Where(k => Selection.Contains(k.Id)) ?? []) change(key);
@@ -155,7 +154,7 @@ internal sealed partial class Session
             else foreach (var k in track.Keys.Where(k => Selection.Contains(k.Id))) k.Time = Move(k.Time);
             KeyEdits.Check(track, Duration);
         }
-        if (LinkMarkers)
+        if (LinkMarkers && AdjustmentId == null)
             foreach (var m in d.Clips[0].Markers.Where(m => m.Name is "covered" or "release"))
                 if (selected.Any(k => k.Property == "shader.wipe" && Motion.Same(k.Time, m.Time))) m.Time = Move(m.Time);
     }
@@ -163,7 +162,7 @@ internal sealed partial class Session
     public void CopyKeys()
     {
         if (Selection.Count == 0) throw new InvalidOperationException("복사할 키를 선택하세요.");
-        var copy = KeyEdits.Draft(Document, SelectedIds);
+        var copy = KeyEdits.Draft(KeyDocument, SelectedIds);
         clipboard = copy.Clips[0].Tracks.Where(t => Includes(t.Channel.Node) && Motion.Keys(t).Any(k => Selection.Contains(k.Id)))
             .OrderBy(t => SelectedIds.IndexOf(t.Channel.Node)).ToList();
         foreach (var track in clipboard)
@@ -181,7 +180,7 @@ internal sealed partial class Session
         double offset = Time - clipboard.SelectMany(Motion.Keys).Min(k => k.Time);
         var groups = clipboard.GroupBy(t => t.Channel.Node).ToArray();
         if (groups.Length != 1 && groups.Length != SelectedIds.Count) throw new InvalidOperationException("원본과 대상의 노드 수가 다릅니다.");
-        Edit(d =>
+        EditMotion(d =>
         {
             for (int i = 0; i < SelectedIds.Count; i++)
             {

@@ -9,6 +9,14 @@ internal static partial class Demo
 
     public static Session Orbit()
     {
+        var (d, bank, data) = JumpScene();
+        var s = new Session(d, bank, data: data) { Property = MotionPath.Progress };
+        s.Seek(d.Seconds(18));
+        return s;
+    }
+
+    private static (AnimationDocument, PictureBank, StudioData) JumpScene()
+    {
         var d = Motion.New();
         var bank = new PictureBank();
         string Add(int w, int h, Action<SKCanvas> draw)
@@ -73,8 +81,6 @@ internal static partial class Demo
             new(right.Id, "scale.x", flare), new(right.Id, "scale.y", flare)
         ]);
         data.Poses = [Pose("도약", 25, .8f, 1.25f, .65f), Pose("착지", -12, 1.28f, .72f, 1.6f), Pose("기본", 0, 1, 1, 1)];
-        var s = new Session(d, bank, data: data) { Property = MotionPath.Progress };
-        s.Seek(d.Seconds(18));
-        return s;
+        return (d, bank, data);
     }
 }

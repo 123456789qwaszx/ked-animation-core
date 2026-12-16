@@ -74,7 +74,7 @@ internal sealed partial class MainWindow
                 if (!Session.Arranging) ShowKeyTools(); else RefreshShots();
                 Sample();
                 // Do not replace the next focused field while tabbing through the inspector.
-                if (box.Name == "NodeName" || box.Name?.StartsWith("Edit_") == true) BuildHierarchy();
+                if (box.Name is "NodeName" or "LayerName" or "LayerWeight" || box.Name?.StartsWith("Edit_") == true) BuildHierarchy();
             }
         }
         box.KeyDown += (_, e) =>
@@ -176,23 +176,27 @@ internal sealed partial class MainWindow
         void Property(string property)
         {
             if (!n.Rest.ContainsKey(property)) return;
-            var title = SelectButton(Motion.Labels[property], extend => { s.SelectChannel(property, extend); Refresh(); }, property + "   ·   Ctrl로 채널 추가");
+            var title = SelectButton(Motion.Label(property), extend => { s.SelectChannel(property, extend); Refresh(); }, property + "   ·   Ctrl로 채널 추가");
             title.Name = "Channel_" + property.Replace('.', '_');
             title.HorizontalContentAlignment = HorizontalAlignment.Left;
             title.Padding = new Thickness(5, 0);
             var box = Field(DisplayValue(property), text => s.Set(property, (float)(Parse(text) / (Percent(property) ? 100 : 1))), true);
-            box.IsEnabled = !s.ReadOnly;
+            bool editable = !s.ReadOnly && (s.Document.Driver(new(n.Id, property)) is not { } rule ||
+                MotionPath.IsPathRule(rule) && s.ActiveCorrection == null) &&
+                (s.ActiveCorrection == null || s.ActiveCorrection is { Mute: false, Locked: false, Weight: > 0 } && RigEditing.Numeric(property));
+            box.IsEnabled = editable;
             var key = Btn("◇", () => Change(() => s.PutKey(property)), "키 생성 또는 선택   K");
             if (n.HasPath() && MotionPath.IsAxis(property))
             {
                 ToolTip.SetTip(box, "현재 진행률의 경로 지점입니다. 같은 진행률을 지나는 모든 시각에 반영됩니다.");
                 ToolTip.SetTip(key, "현재 경로에 지점 삽입");
             }
-            key.IsEnabled = !s.ReadOnly;
+            key.IsEnabled = editable;
             box.Name = "Edit_" + property.Replace('.', '_');
             fields[property] = (title, box, key);
             Add(Line("85,*,28,32", title, box, Label(" " + Unit(property), Quiet, 11), key));
         }
+        if (Section("리그 · 사용자 속성")) RigControls(Add, Property);
         if (n.HasPath() && Section("모션 경로")) PathTools(Add, Property);
         if (Section("부분 합성")) AddMix(Add, Property);
         if (n.Rest.ContainsKey("shader.wipe")) Property("shader.wipe");
@@ -275,14 +279,20 @@ internal sealed partial class MainWindow
         if (Session.Selected.HasPath() && MotionPath.IsAxis(property))
         {
             float progress = Math.Clamp(Session.Number(MotionPath.Progress), 0, 100);
-            var path = Session.Display.Rules.Single(r => r.Target.Node == Session.NodeId && r.Target.Property == property);
+            var path = Session.Display.Rules.Single(r => MotionPath.IsPathRule(r) && r.Target.Node == Session.NodeId && r.Target.Property == property);
             bool point = path.Mapping!.Keys.Any(k => (float)k.Input == progress);
             button.Content = point ? "●" : "○";
             button.Foreground = Brush(point ? "#FFCC83" : Accent);
             button.Background = Brush(point ? "#49302F" : ButtonFill);
             return;
         }
-        var track = Session.Display.Track(Session.NodeId, property);
+        if (Session.Document.Driver(new(Session.NodeId, property)) != null)
+        {
+            button.Content = "↗";
+            button.Foreground = Brush(Accent);
+            return;
+        }
+        var track = Session.VisibleKeys.Track(Session.NodeId, property);
         bool here = Motion.Keys(track).Any(k => Motion.Same(k.Time, Session.Time));
         button.Content = here ? "◆" : "◇";
         button.Foreground = Brush(here ? "#FFCC83" : track == null ? Quiet : Accent);
@@ -307,14 +317,14 @@ internal sealed partial class MainWindow
                 "전체 포즈를 끌어 함께 이동하세요.    Ctrl  다중 선택     드래그  영역 선택     휠  확대", Quiet, 12));
             return;
         }
-        void Retime(double frames, double factor = 1) => Change(() => s.Edit(d => s.Adjust(d, frames / s.Fps, factor)));
+        void Retime(double frames, double factor = 1) => Change(() => s.EditMotion(d => s.Adjust(d, frames / s.Fps, factor)));
         keyTools.Children.AddRange([Btn("−1 f", () => Retime(-1)), Btn("+1 f", () => Retime(1))]);
         if (count > 1)
             keyTools.Children.AddRange([Btn("×0.8",()=>Retime(0,.8),"첫 선택 키 기준으로 시간 축소"),
                 Btn("×1.25",()=>Retime(0,1.25),"첫 선택 키 기준으로 시간 확대")]);
         keyTools.Children.AddRange([Btn("복사",()=>Change(s.CopyKeys),"Ctrl + C"),Btn("붙여넣기",()=>Change(s.PasteKeys),"Ctrl + V"),
             Btn("삭제",()=>Change(s.DeleteKeys),"Delete")]);
-        var selected = s.Document.Clips[0].Tracks.Where(t => s.Includes(t.Channel.Node))
+        var selected = s.KeyDocument.Clips[0].Tracks.Where(t => s.Includes(t.Channel.Node))
             .SelectMany(t => t.Curve?.Keys ?? []).Where(k => s.Selection.Contains(k.Id)).ToArray();
         if (selected.Length == 0) return;
         int Common(Func<EditableKey, int> get) => selected.All(k => get(k) == get(selected[0])) ? get(selected[0]) : -1;
@@ -337,7 +347,7 @@ internal sealed partial class MainWindow
         {
             s.RequireWritable();
             if (linked) s.EditKeys(k => k.Linked = false);
-            else s.Edit(d =>
+            else s.EditMotion(d =>
             {
                 foreach (var t in d.Clips[0].Tracks.Where(t => s.Includes(t.Channel.Node) && t.Curve != null))
                     foreach (var k in t.Curve!.Keys.Where(k => s.Selection.Contains(k.Id))) t.Curve.Unify(k.Id, Handle.Out);

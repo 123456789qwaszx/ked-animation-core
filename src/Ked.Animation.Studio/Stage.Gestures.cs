@@ -176,7 +176,7 @@ internal sealed partial class Stage
         if (pointer != e.Pointer) return;
         var change = ChangeAt(e.GetPosition(this), e.KeyModifiers);
         Cancel();
-        if (change != null) Host.Change(() => S.Edit(change));
+        if (change != null) Host.Change(() => S.EditMotion(change));
         else Host.Refresh();
     }
 

@@ -187,14 +187,18 @@ internal sealed partial class MainWindow
         EditingScreen = false;
         trackInspector.Offset = default;
         name = title;
-        treeMode = next.Data.Guides.Count == 0 ? 1 : 0;
+        treeMode = next.Data.Adjustments.Count > 0 ? 4 : next.Data.Guides.Count == 0 ? 1 : 0;
+        rigInput = null;
+        openSections.Remove("리그 · 사용자 속성");
+        if (next.Document.Nodes.Any(n => n.Rest.Keys.Any(Motion.IsCustom)) ||
+            next.Document.Rules.Any(r => !MotionPath.IsPathRule(r))) openSections.Add("리그 · 사용자 속성");
         search.Text = "";
         setName = "";
         ResetPicker();
         stage.ResetReferences();
         editingPoint = null;
         openSections.Remove("모션 경로");
-        if (next.Document.Rules.Count > 0) openSections.Add("모션 경로");
+        if (next.Document.Rules.Any(MotionPath.IsPathRule)) openSections.Add("모션 경로");
         stage.Fit();
         timeline.Fit();
         timeline.Graph = timeline.Compare = false;

@@ -120,7 +120,7 @@ internal sealed partial class MainWindow
                 Change(() => count = s.ApplyPose(pose.Name, poseScope, poseStrength / 100));
                 if (count > 0) Notify($"{pose.Name}   ·   {count}채널   ·   {poseStrength:0.#}% 키 기록");
             }, string.Join("\n", pose.Values.GroupBy(v => v.Node).Select(g =>
-                names[g.Key] + "   " + string.Join(", ", g.Select(v => Motion.Labels[v.Property])))));
+                names[g.Key] + "   " + string.Join(", ", g.Select(v => Motion.Label(v.Property))))));
             apply.Name = "ApplyPose_" + pose.Name;
             apply.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             apply.Content = Line("*,Auto", Label(pose.Name, Ink, 12), Label($"  {pose.Values.Select(v => v.Node).Distinct().Count()}개", Quiet, 11));

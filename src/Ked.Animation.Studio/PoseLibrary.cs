@@ -84,7 +84,7 @@ internal sealed partial class Session
         {
             foreach (string property in channelsOnly ? ActiveChannels : Planar)
             {
-                if (!node.Rest.ContainsKey(property) || !PoseChannel(property) || node.HasPath() && MotionPath.IsAxis(property)) continue;
+                if (!node.Rest.ContainsKey(property) || !PoseChannel(property) || Document.Driver(new(node.Id, property)) != null) continue;
                 values.Add(new(node.Id, property, Original(node.Id, property)));
             }
         }
@@ -104,14 +104,13 @@ internal sealed partial class Session
         RequireSource();
         if (!(weight > 0 && weight <= 1)) throw new InvalidOperationException("강도는 0% 초과 100% 이하로 입력하세요.");
         var pose = Data.Poses.Single(p => p.Name == name);
-        var nodes = Document.Nodes.ToDictionary(n => n.Id);
         // Intersect by identity. Never remap a saved arm to a different selected arm by selection order.
         var values = pose.Values.Where(v => (scope == PoseScope.EntirePose || Includes(v.Node)) &&
             (scope != PoseScope.Channels || ActiveChannels.Contains(v.Property)) &&
-            !(nodes[v.Node].HasPath() && MotionPath.IsAxis(v.Property))).ToArray();
+            Document.Driver(new(v.Node, v.Property)) == null).ToArray();
         if (values.Length == 0) throw new InvalidOperationException("일치하는 채널이 없습니다. 경로의 X·Y는 보존됩니다.");
         if (values.Any(v => Locked.Contains(v.Node))) throw new InvalidOperationException("포즈에 잠긴 대상이 있습니다. 적용 범위를 확인하세요.");
-        Edit(d =>
+        EditMotion(d =>
         {
             foreach (var group in values.GroupBy(v => v.Node))
             {

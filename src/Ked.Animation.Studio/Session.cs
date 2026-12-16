@@ -6,7 +6,7 @@ namespace Ked.Animation.Studio;
 
 internal sealed partial class Session : IDisposable
 {
-    private sealed record Cursor(string[] Nodes, string Channel, string[] Channels, double Time, string[] Keys, bool Arranging, string? ShotId, int? CycleIndex);
+    private sealed record Cursor(string[] Nodes, string Channel, string[] Channels, double Time, string[] Keys, bool Arranging, string? ShotId, int? CycleIndex, string? Adjustment);
     private sealed record Snapshot(string Animation, string Studio);
     private sealed record Revision(Snapshot State, Cursor Cursor);
     private readonly List<Revision> past = [], future = [];
@@ -32,7 +32,7 @@ internal sealed partial class Session : IDisposable
     public HashSet<string> Hidden { get; } = [];
     public HashSet<string> Collapsed { get; } = [];
     public NodeDocument Selected => Document.Nodes.Single(n => n.Id == NodeId);
-    public TrackDocument? Track => Document.Track(NodeId, Property);
+    public TrackDocument? Track => KeyDocument.Track(NodeId, Property);
     public int Fps => Document.FramesPerSecond;
     public double Time => player.Time;
     public double Duration => player.Duration;
@@ -104,7 +104,7 @@ internal sealed partial class Session : IDisposable
         saved = committed;
     }
 
-    private Cursor Capture() => new([.. SelectedIds], Property, [.. Channels], Time, [.. Selection], Arranging, shotId, cycleIndex);
+    private Cursor Capture() => new([.. SelectedIds], Property, [.. Channels], Time, [.. Selection], Arranging, shotId, cycleIndex, AdjustmentId);
 
     public void Edit(Action<AnimationDocument> change) => EditScene((d, _) => change(d));
 
@@ -154,6 +154,7 @@ internal sealed partial class Session : IDisposable
         Arranging = cursor.Arranging;
         shotId = cursor.ShotId;
         cycleIndex = cursor.CycleIndex;
+        AdjustmentId = meta.Adjustments.Any(a => a.Id == cursor.Adjustment) ? cursor.Adjustment : null;
         if (Solo != null && !meta.Links.ContainsKey(Solo)) Solo = null;
         Document = next;
         Data = meta;
@@ -180,6 +181,7 @@ internal sealed partial class Session : IDisposable
         CancelPreview();
         RequireAllWritable();
         player.Pause();
+        if (Data.Adjustments.Count > 0) { PreviewMix(change); return; }
         var copy = KeyEdits.Draft(Document, SelectedIds);
         change(copy);
         // Editing the current point changes the spatial mapping itself, not a pose override.
@@ -210,6 +212,7 @@ internal sealed partial class Session : IDisposable
         CancelPreview();
         RequireWritable();
         player.Pause();
+        if (Data.Adjustments.Count > 0) { PreviewMix(change); return; }
         var copy = KeyEdits.Draft(Document, SelectedIds);
         change(copy);
         var sample = new TimelinePlayer(copy.Compile(preview: true));
@@ -220,7 +223,7 @@ internal sealed partial class Session : IDisposable
 
     public void CancelPreview()
     {
-        draft = null;
+        draft = draftKeys = null;
         preview = null;
     }
 
@@ -233,10 +236,10 @@ internal sealed partial class Session : IDisposable
 
     public void Set(string property, PropertyValue value)
     {
-        if ((Multi || Selected.HasPath() && MotionPath.IsAxis(property)) && value.Number is { } number)
+        if ((Multi || Data.Adjustments.Count > 0 || Document.Driver(new(NodeId, property)) != null || Selected.HasPath() && MotionPath.IsAxis(property)) && value.Number is { } number)
         {
             RequireAllWritable();
-            Edit(d =>
+            EditMotion(d =>
             {
                 foreach (string id in SelectedIds)
                     ApplyValues(d, id, new Dictionary<string, float> { { property, number } });
@@ -246,6 +249,7 @@ internal sealed partial class Session : IDisposable
             return;
         }
         RequireWritable();
+        RequireBase();
         if (!AutoKey && Document.Track(NodeId, property) != null) throw Animated();
         Edit(d =>
         {
@@ -265,27 +269,34 @@ internal sealed partial class Session : IDisposable
     {
         if (Locked.Contains(id)) throw new InvalidOperationException("잠긴 노드입니다.");
         var n = Document.Nodes.Single(n => n.Id == id);
-        bool record = key || AutoKey;
+        bool record = key || AutoKey || AdjustmentId != null;
         foreach (var (property, value) in values)
         {
             if (!n.Rest.ContainsKey(property)) throw new InvalidOperationException(n.Name + "에 해당 속성이 없습니다.");
             if (!key && value == Original(id, property)) continue;
+            var channel = new ChannelRef(id, property);
+            if (AdjustmentId != null)
+            {
+                WriteCorrection(d, channel, ToStoredValue(channel, value));
+                continue;
+            }
             if (n.HasPath() && MotionPath.IsAxis(property))
             {
                 if (!record) throw Animated();
                 MotionPath.SetPoint(d, id, property, Original(id, MotionPath.Progress), value);
                 continue;
             }
+            if (Document.Driver(channel) != null) throw new InvalidOperationException("리그 출력입니다. 연결된 입력값을 조절하세요.");
             if (!record && d.Track(id, property) != null) throw Animated();
             if (record) GuardAdjacentPoses(d, id, property);
-            Motion.Set(d, id, property, Time, value, record);
+            Motion.Set(d, id, property, Time, ToStoredValue(channel, value), record);
         }
     }
 
     // A new axis in an existing vector should not move already authored neighbouring poses.
     private void GuardAdjacentPoses(AnimationDocument draftDocument, string id, string channel)
     {
-        if (channel.StartsWith("fx.") || Document.Track(id, channel) != null || !channel.Contains('.')) return;
+        if (Motion.IsCustom(channel) || channel.StartsWith("fx.") || Document.Track(id, channel) != null || !channel.Contains('.')) return;
         string family = channel[..(channel.LastIndexOf('.') + 1)];
         var siblings = Document.Clips[0].Tracks.Where(t => t.Channel.Node == id &&
             t.Channel.Property.StartsWith(family, StringComparison.Ordinal)).SelectMany(Motion.Keys).ToArray();
@@ -296,7 +307,7 @@ internal sealed partial class Session : IDisposable
                 Motion.Set(draftDocument, id, channel, neighbour.Time, Document.Nodes.Single(n => n.Id == id).Rest[channel], true);
     }
 
-    public void Translate(float x, float y) => Edit(d => Transform(d, new Dictionary<string, float>
+    public void Translate(float x, float y) => EditMotion(d => Transform(d, new Dictionary<string, float>
     { ["position.x"] = x, ["position.y"] = y }));
 
     public void PutSelection() => PutKeys(ActiveChannels.ToArray());
@@ -309,13 +320,16 @@ internal sealed partial class Session : IDisposable
     private void PutKeys(string[] properties)
     {
         RequireAllWritable();
-        Edit(d =>
+        EditMotion(d =>
         {
             foreach (var id in SelectedIds)
                 foreach (string property in properties)
                 {
                     if (!d.Nodes.Single(n => n.Id == id).Rest.ContainsKey(property))
                         throw new InvalidOperationException("선택한 대상에 없는 속성입니다.");
+                    var channel = new ChannelRef(id, property);
+                    if (Document.Driver(channel) is { } driver && (AdjustmentId != null || !MotionPath.IsPathRule(driver)))
+                        throw new InvalidOperationException("리그 출력에 키를 찍을 수 없습니다. 입력 채널을 선택하세요.");
                     if (MotionPath.IsAxis(property) && d.Nodes.Single(n => n.Id == id).HasPath())
                     {
                         MotionPath.SetPoint(d, id, property, Original(id, MotionPath.Progress), Original(id, property));
@@ -325,9 +339,11 @@ internal sealed partial class Session : IDisposable
                     if (Motion.Keys(track).Any(k => Motion.Same(k.Time, Time))) continue;
                     if (track?.Curve is { } c && Time > c.Keys.Min(k => k.Input) && Time < c.Keys.Max(k => k.Input))
                         c.InsertPreserving(Time);
+                    else if (AdjustmentId != null)
+                        WriteCorrection(d, channel, track?.Curve?.Build().Evaluate(Time) ?? Neutral(channel, Time));
                     else
                     {
-                        PropertyValue value = property == "sprite" ? new() { Token = player.Frame.Pose[new(id, property)].Token } : new() { Number = Original(id, property) };
+                        PropertyValue value = property == "sprite" ? new() { Token = player.Frame.Pose[new(id, property)].Token } : new() { Number = track?.Curve?.Build().Evaluate(Time) ?? d.Nodes.Single(n => n.Id == id).Rest[property].Number };
                         Motion.Set(d, id, property, Time, value, true);
                     }
                 }

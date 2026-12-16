@@ -156,14 +156,15 @@ internal sealed partial class Stage
         var hierarchy = new HashSet<string>();
         for (string? id = S.NodeId; id != null; id = S.Display.Nodes.Single(n => n.Id == id).ParentId)
             hierarchy.Add(id);
-        var times = S.Display.Clips[0].Tracks.Where(t => hierarchy.Contains(t.Channel.Node))
+        var times = S.Display.Clips[0].Tracks.Concat(S.Data.Adjustments.Where(a => !a.Mute && a.Weight > 0)
+            .SelectMany(a => a.Tracks)).Where(t => hierarchy.Contains(t.Channel.Node))
             .SelectMany(Motion.Keys).Select(k => (double?)k.Time).ToList();
         return (times.Where(t => t < S.Time - 1e-8).Max(), times.Where(t => t > S.Time + 1e-8).Min());
     }
 
     private void DrawReference(SKCanvas canvas, SKRect clip)
     {
-        var asset = S.Previewing ? S.Display.Compile(preview: true) : S.Player.Asset;
+        var asset = S.ReferenceAsset;
         var frame = asset.Rig.CreateFrame();
         canvas.Save();
         canvas.ClipRect(clip);

@@ -147,7 +147,7 @@ internal sealed partial class Session
 
     public void Reparent(string? parent, bool keepWorld)
     {
-        RequireWritable();
+        RequireBase();
         if (parent == Selected.ParentId) return;
         Edit(d =>
         {
@@ -176,7 +176,7 @@ internal sealed partial class Session
                 _ => horizontal ? m.M41 : m.M42
             };
         }
-        Edit(d =>
+        EditMotion(d =>
         {
             var ids = SelectedIds.OrderBy(Coordinate).ToArray();
             bool spread = action is AlignmentOp.SpreadX or AlignmentOp.SpreadY;

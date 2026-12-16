@@ -14,7 +14,7 @@ internal sealed partial class MainWindow
         switchView = Btn("", () => Change(SwitchView), "공통 키는 원본에서만 편집합니다.", Active, Accent);
         var examples = new ComboBox
         {
-            Name = "ProductionExamples", ItemsSource = Demo.Examples.Select(ex => ex.Title).Append(Demo.OrbitTitle).ToArray(),
+            Name = "ProductionExamples", ItemsSource = Demo.Examples.Select(ex => ex.Title).Append(Demo.OrbitTitle).Append(Demo.AccentTitle).ToArray(),
             PlaceholderText = "제작 예제", Height = 29, MinHeight = 0, Width = 106, FontSize = 12,
             Foreground = Brush(Accent), Background = Brush(Active), Padding = new Thickness(8, 3)
         };
@@ -24,6 +24,15 @@ internal sealed partial class MainWindow
             if (index < 0) return;
             examples.SelectedIndex = -1;
             if (!await MayLeave()) return;
+            if (index == Demo.Examples.Length + 1)
+            {
+                Switch(Demo.Accent(), Demo.AccentTitle);
+                openSections.Remove("모션 경로");
+                timeline.Graph = true;
+                Refresh();
+                Notify("18f에서 ‘반동’과 ‘기울기’를 차례로 꺼 보세요. 원본에서 ‘강조’를 바꾸면 별 둘이 반응합니다.");
+                return;
+            }
             if (index == Demo.Examples.Length)
             {
                 Switch(Demo.Orbit(), Demo.OrbitTitle);
@@ -114,6 +123,10 @@ internal sealed partial class MainWindow
         Highlight(displayTab, treeMode == 1);
         Highlight(setsTab, treeMode == 2);
         Highlight(pickerTab, treeMode == 3);
+        Highlight(correctionTab, treeMode == 4);
+        correctionValue = null;
+        mixedValue = null;
+        if (treeMode == 4) { ShowCorrections(); return; }
         if (treeMode == 3) { ShowPicker(); return; }
         if (treeMode == 2) { ShowSets(); return; }
         bool display = treeMode == 1;
@@ -132,13 +145,13 @@ internal sealed partial class MainWindow
                 if (filter.Length != 0 && !matches.Contains(n.Id)) continue;
                 bool selected = Session.Includes(n.Id);
                 bool hidden = Session.Hidden.Contains(n.Id);
-                int tracks = Session.Document.Clips[0].Tracks.Count(t => t.Channel.Node == n.Id);
+                int tracks = Session.KeyDocument.Clips[0].Tracks.Count(t => t.Channel.Node == n.Id);
                 string icon = n.Rest.ContainsKey("shader.wipe") ? "◩" : n.Rest.ContainsKey("sprite") ? "▧" : "□";
                 if (Session.Data.Guides.TryGetValue(n.Id, out var guide)) icon = guide.Shape switch { Symbol.Cross => "+", Symbol.Box => "□", Symbol.Circle => "○", _ => "→" };
                 var row = SelectButton("", extend =>
                 {
                     Session.Select(n.Id, extend);
-                    if (!extend) Session.Property = Session.Document.Clips[0].Tracks.Find(t => t.Channel.Node == n.Id)?.Channel.Property ?? "position.x";
+                    if (!extend) Session.Property = Session.KeyDocument.Clips[0].Tracks.Find(t => t.Channel.Node == n.Id)?.Channel.Property ?? "position.x";
                     Refresh();
                 }, n.Name + "   ·   Ctrl로 다중 선택");
                 row.Name = "Node_" + n.Id;

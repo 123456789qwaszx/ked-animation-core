@@ -13,10 +13,10 @@ internal sealed partial class Timeline
     {
         if (Reference != null) { ClearReference(); return; }
         if (S.Track?.Curve is not { } curve) throw new InvalidOperationException("숫자 곡선을 선택하세요.");
-        Reference = new(S.Selected.Name + " / " + Motion.Labels[S.Property], S.NodeId, S.Property, curve.Build());
+        Reference = new(S.Selected.Name + " / " + Motion.Label(S.Property), S.NodeId, S.Property, curve.Build());
     }
 
-    internal IEnumerable<TrackDocument> Comparisons() => S.Display.Clips[0].Tracks.Where(t =>
+    internal IEnumerable<TrackDocument> Comparisons() => S.VisibleKeys.Clips[0].Tracks.Where(t =>
         t.Channel.Node == S.NodeId && t.Channel.Property != S.Property && t.Curve != null &&
         (S.Channels.Count == 0 || S.Channels.Contains(t.Channel.Property)));
 
@@ -82,7 +82,7 @@ internal sealed partial class Timeline
             Trace(Reference.Curve, basis.min, basis.span, "#F8CE77", 1.8f);
             pen.PathEffect = null;
         }
-        var doc = S.Display.Track(S.NodeId, S.Property)!.Curve!;
+        var doc = S.VisibleKeys.Track(S.NodeId, S.Property)!.Curve!;
         var solved = doc.Build();
         var legend = new List<(string label, string color)>();
         if (Compare)
@@ -91,9 +91,9 @@ internal sealed partial class Timeline
             foreach (var t in Comparisons())
             {
                 var other = t.Curve!.Build();
-                var (from, range) = Extent(S.Document.Track(S.NodeId, t.Channel.Property)!.Curve!.Build());
+                var (from, range) = Extent(S.KeyDocument.Track(S.NodeId, t.Channel.Property)!.Curve!.Build());
                 var color = palette[legend.Count % palette.Length];
-                legend.Add((Motion.Labels[t.Channel.Property], color));
+                legend.Add((Motion.Label(t.Channel.Property), color));
                 Trace(other, from, range, color, 1.35f);
                 foreach (var key in t.Curve.Keys)
                 {

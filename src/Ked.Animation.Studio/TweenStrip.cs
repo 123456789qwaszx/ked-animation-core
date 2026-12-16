@@ -95,7 +95,7 @@ internal sealed class TweenStrip(MainWindow host) : Surface(host)
         if (pointer != e.Pointer) return;
         double final = Read(e);
         Cancel();
-        Host.Change(() => S.Edit(S.Tween(Mode, final, Common)));
+        Host.Change(() => S.EditMotion(S.Tween(Mode, final, Common)));
     }
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {

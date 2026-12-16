@@ -108,7 +108,7 @@ internal sealed partial class Timeline(MainWindow host) : Surface(host)
             if (drag == null && lanes.Any(l => l.Property == "sprite" && Math.Abs(l.Center - start.Y) < row / 2)
                 && start.X >= Left && start.X <= Right)
             {
-                var cell = S.Document.Track(S.NodeId, "sprite")?.Keys.LastOrDefault(k => k.Time <= Seconds(start.X));
+                var cell = S.KeyDocument.Track(S.NodeId, "sprite")?.Keys.LastOrDefault(k => k.Time <= Seconds(start.X));
                 if (cell != null) drag = new("sprite", [cell.Id], cell.Time, new((float)start.X, (float)start.Y));
             }
             if (drag != null)
@@ -191,7 +191,7 @@ internal sealed partial class Timeline(MainWindow host) : Surface(host)
         if (!extend && drag is { Side: null } clicked && ((Vector)(end - start)).Length < 3)
             S.SelectKeys(clicked.Ids);
         Cancel();
-        if (change != null) Host.Change(() => S.Edit(change));
+        if (change != null) Host.Change(() => S.EditMotion(change));
         else Host.Refresh();
     }
 

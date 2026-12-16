@@ -36,6 +36,9 @@ internal sealed partial class StudioData
         foreach (var n in d.Nodes) Links.TryAdd(n.Id, new(n.ParentId ?? "", n.ParentId ?? ""));
         foreach (string id in Links.Keys.Where(k => !ids.Contains(k)).ToArray())
         {
+            if (Adjustments.Any(a => a.Locked && a.Tracks.Any(t => t.Channel.Node == id)))
+                throw new InvalidOperationException("잠긴 보정 키가 있습니다. 보정 레이어의 잠금을 먼저 해제하세요.");
+            foreach (var layer in Adjustments) layer.Tracks.RemoveAll(t => t.Channel.Node == id);
             Links.Remove(id);
             Guides.Remove(id);
             Mixing.Remove(id);
@@ -66,7 +69,7 @@ internal sealed partial class StudioData
             if (set == null || string.IsNullOrWhiteSpace(set.Name) || !names.Add(set.Name) ||
                set.Nodes is not { Length: > 0 } || set.Nodes.Distinct().Count() != set.Nodes.Length ||
                set.Nodes.Any(id => !Links.ContainsKey(id)) || set.Channels is not { Length: > 0 } ||
-               set.Channels.Any(p => string.IsNullOrEmpty(p) || !Motion.Labels.ContainsKey(p)) ||
+               set.Channels.Any(p => string.IsNullOrEmpty(p) || !Motion.Labels.ContainsKey(p) && !Motion.IsCustom(p)) ||
                set.ActiveChannel != null && !set.Channels.Contains(set.ActiveChannel))
                 throw new InvalidDataException("선택 세트의 이름 또는 참조를 확인하세요.");
         if (Art == null || Art.Any(k => k.Key is "" or Motion.Solid || k.Value == null || string.IsNullOrWhiteSpace(k.Value.Hash)))

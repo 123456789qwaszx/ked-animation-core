@@ -47,7 +47,7 @@ internal sealed partial class Timeline
         origin = Math.Clamp(origin, 0, Math.Max(0, S.Duration - Span));
         c.DrawRect(0, 0, Left - 10, h, Color("#1d2430"));
         c.DrawRect(0, 0, w, Top, Color("#242b39"));
-        Text(Graph ? Motion.Labels[S.Property] : "포즈와 채널", 14, 19, TextColor);
+        Text(Graph ? Motion.Label(S.Property) : "포즈와 채널", 14, 19, TextColor);
         Text(Graph ? "Ctrl + 휠   값 확대" : "채널명 클릭   행 선택", 14, 38);
         double desired = Span * S.Fps * 62 / (Right - Left);
         int step = 1;
@@ -119,14 +119,14 @@ internal sealed partial class Timeline
 
     private void DrawSheet(float w, float h)
     {
-        var tracks = S.Display.Clips[0].Tracks.Where(t => t.Channel.Node == S.NodeId).ToArray();
+        var tracks = S.VisibleKeys.Clips[0].Tracks.Where(t => t.Channel.Node == S.NodeId).ToArray();
         var properties = tracks.Select(t => t.Channel.Property).Append(S.Property).Distinct().Where(k => k != "sprite").ToList();
         bool sprite = S.Selected.Rest.ContainsKey("sprite");
         int pinned = sprite ? 2 : 1;
         row = Math.Clamp((h - Top - 1) / (properties.Count + pinned), 18, 31);
         int capacity = Math.Max(1, (int)((h - Top) / row) - pinned);
         scroll = Math.Clamp(scroll, 0, Math.Max(0, properties.Count - capacity));
-        var all = S.Display.Clips[0].Tracks.Where(t => S.Includes(t.Channel.Node)).SelectMany(t => Motion.Keys(t)).GroupBy(k => k.Time).ToArray();
+        var all = S.VisibleKeys.Clips[0].Tracks.Where(t => S.Includes(t.Channel.Node)).SelectMany(t => Motion.Keys(t)).GroupBy(k => k.Time).ToArray();
         float Lane(string property, string title, int count)
         {
             float y = Top + (lanes.Count + .5f) * row;
@@ -194,8 +194,8 @@ internal sealed partial class Timeline
 
         foreach (string prop in properties.Skip(scroll).Take(capacity))
         {
-            var keys = Motion.Keys(S.Display.Track(S.NodeId, prop)).ToArray();
-            float y = Lane(prop, Motion.Labels[prop], keys.Length);
+            var keys = Motion.Keys(S.VisibleKeys.Track(S.NodeId, prop)).ToArray();
+            float y = Lane(prop, Motion.Label(prop), keys.Length);
             if (keys.Length > 1)
             {
                 float left = Math.Max(Left, X(keys.Min(k => k.Time))), right = Math.Min((float)Right, X(keys.Max(k => k.Time)));

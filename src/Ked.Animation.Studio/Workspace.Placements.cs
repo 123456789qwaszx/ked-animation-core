@@ -181,7 +181,7 @@ internal sealed partial class MainWindow
         trimIn.Text = Number(current.TrimIn);
         trimOut.Text = Number(current.TrimOut);
         var tracks = s.Document.Clips[0].Tracks.Where(t => t.Curve != null).Select(t => t.Channel).ToList();
-        string Title(Ked.Animation.Authoring.ChannelRef c) => s.Document.Nodes.Single(n => n.Id == c.Node).Name + " · " + Motion.Labels[c.Property];
+        string Title(Ked.Animation.Authoring.ChannelRef c) => s.Document.Nodes.Single(n => n.Id == c.Node).Name + " · " + Motion.Label(c.Property);
         cyclePicker.Content = Choice(["반복 없음", .. tracks.Select(Title)], current.Cycle == null ? 0 : tracks.IndexOf(current.Cycle) + 1,
             i => Change(() => s.UpdateShot(s.CurrentShot with { Cycle = i == 0 ? null : tracks[i - 1] })));
         shotName.Text = current.Name;

@@ -52,6 +52,9 @@ internal sealed partial class StudioData
         {
             if (next.Stack.Any(fx => fx.Kind == old.Kind)) continue;
             var property = "fx." + old.Kind;
+            var channel = new ChannelRef(node, property);
+            if (Adjustments.Any(a => a.Track(channel) != null) || d.Rules.Any(r => r.Target == channel || r.Source == channel))
+                throw new InvalidOperationException("보정 키와 연결을 정리하거나 효과를 우회하세요.");
             if (d.Track(node, property) != null)
                 throw new InvalidOperationException("강도 키를 지우거나 효과를 우회하세요.");
             rest.Remove(property);

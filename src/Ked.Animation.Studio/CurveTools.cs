@@ -18,7 +18,7 @@ internal sealed partial class Session
         double distance = handle == Handle.In ? solved.InWeight : solved.OutWeight;
         if (!double.IsFinite(value) || (weight && (value <= 0 || value > 1)))
             throw new InvalidOperationException("가중치는 0보다 크고 1 이하여야 합니다.");
-        Edit(d => d.Track(NodeId, Property)!.Curve!.Keys.Single(k => k.Id == id)
+        EditMotion(d => d.Track(NodeId, Property)!.Curve!.Keys.Single(k => k.Id == id)
             .SetHandle(handle, weight ? slope : value, weight ? value : distance));
     }
 }

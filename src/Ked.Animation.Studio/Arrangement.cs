@@ -76,6 +76,9 @@ internal static partial class ArrangementCompiler
         if (clip.Tracks.Count > 0)
             result.Clips.Add(new ClipDocument { Id = clip.Id, Name = clip.Name, Duration = clip.Duration, Tracks = clip.Tracks });
 
+        var corrections = data.Adjustments.Where(a => !a.Mute && a.Weight > 0 && a.Tracks.Count > 0)
+            .Select(a => (Layer: a, Clip: a.Clip(clip.Duration))).ToArray();
+        result.Clips.AddRange(corrections.Select(c => c.Clip));
         foreach (var shot in arrangement.Shots)
         {
             composition.AddRange(data.CompileMix(shot));
@@ -99,7 +102,6 @@ internal static partial class ArrangementCompiler
                         (pictures ?? throw new InvalidDataException("사진 원본이 필요합니다.")).FramePicture(node, shot, data);
                 if (node.Id == arrangement.DetailSlot && shot.DetailPicture != null) target.Rest["sprite"] = shot.DetailPicture;
                 result.Nodes.Add(target);
-                MotionPath.CopyRules(source, result, node.Id, id);
                 var link = data.Links[node.Id];
                 links.Add(new()
                 {
@@ -109,10 +111,13 @@ internal static partial class ArrangementCompiler
                 });
             }
 
+            result.Rules.AddRange(source.Rules.Select(r => RigEditing.CopyRule(r, shot.Target)));
             var layer = new LayerDocument { Name = shot.Name };
             result.Layers.Add(layer);
             var time = shot.Timing(source);
             if (clip.Tracks.Count > 0) AddSegments(layer, clip, time, arrangement);
+            foreach (var correction in corrections)
+                AddSegments(layer, correction.Clip, time, arrangement, correction.Layer);
             var visibility = VisibilityClip(clip, time);
             result.Clips.Add(visibility);
             layer.Placements.Add(new() { ClipId = visibility.Id, Start = time.Start });
@@ -123,7 +128,7 @@ internal static partial class ArrangementCompiler
         return new(asset, [.. links], [.. composition]);
     }
 
-    private static void AddSegments(LayerDocument layer, ClipDocument clip, ShotTime t, Arrangement arrangement)
+    private static void AddSegments(LayerDocument layer, ClipDocument clip, ShotTime t, Arrangement arrangement, Correction? correction = null)
     {
         var targets = clip.Tracks.Select(track => track.Channel.Node).Distinct().ToDictionary(id => id, t.Shot.Target);
         var mask = t.Shot.Picture == null && t.Shot.DetailPicture == null ? null :
@@ -139,14 +144,19 @@ internal static partial class ArrangementCompiler
             layer.Placements.Add(new()
             {
                 ClipId = clip.Id, Start = left, Length = right - left, Speed = speed,
-                Targets = targets, Mask = mask,
+                Targets = targets, Mask = mask, Mode = correction?.Mode, Weight = correction?.Weight ?? 1,
+                // Both clip endpoints are inclusive. A shared frame belongs to the incoming segment only.
+                WeightCurve = correction != null && right < t.End - 1e-10 ? new() { Keys = [
+                    new() { Input = 0, Value = 1, Interpolation = Interpolation.Step },
+                    new() { Input = right - left, Value = 0 }
+                ] } : null,
                 SourceIn = from + (left - at) * speed, SourceOut = to - (end - right) * speed
             });
         }
 
         Segment(t.Origin, t.Hold, 0, t.Entry);
         Segment(t.Hold, t.Leave, t.Entry, t.SourceDuration - t.Exit);
-        if (t.Shot.Cycle is { } cycle && Math.Min(t.End, t.Leave) > Math.Max(t.Start, t.Hold) + 1e-10)
+        if (correction == null && t.Shot.Cycle is { } cycle && Math.Min(t.End, t.Leave) > Math.Max(t.Start, t.Hold) + 1e-10)
         {
             // The masked pass has no markers. Keep the last loop seam even if a trim hid it.
             double period = (double)ShotTime.Period / t.Fps;
