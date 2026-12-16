@@ -1,0 +1,38 @@
+name: Unity adapter
+on:
+  push:
+    branches: [ main, feat/animation-core ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Extract Unity 6000.3.26f1 managed references from the pinned KED player
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 -o player.zip 'https://github.com/123456789qwaszx/ked-presentation-runtime/releases/download/v0.6.0/ked-player-v0.6.0-win-x64.zip'
+          echo '47de44b96f960fbb8cfd1a5fcebbd9903a56965b0a89c81ee5b4e63230309711  player.zip' | sha256sum -c -
+          unzip -qj player.zip '*/Managed/UnityEngine*.dll' '*/Managed/Unity.InputSystem.dll' -d unity-refs
+          test -f unity-refs/UnityEngine.UI.dll
+      - name: Compile against player APIs (no Unity Editor execution)
+        run: dotnet build tests/Ked.Animation.UnityCompile -c Release -p:UnityManaged="$RUNNER_TEMP/unity-refs"
+      - name: Validate scene references and stage both Unity packages
+        run: python3 scripts/stage_unity.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ked.Animation.Unity.0.4.1
+          path: artifacts/unity/
+          if-no-files-found: error

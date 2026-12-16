@@ -1,0 +1,87 @@
+{
+  "format": "ked-animation/1",
+  "nodes": [
+    { "name": "root" },
+    { "name": "image", "parent": "root" },
+    { "name": "overlay" }
+  ],
+  "rest": [
+    { "id": { "node": "root", "property": "scale.x" }, "value": { "number": 1 } },
+    { "id": { "node": "root", "property": "scale.y" }, "value": { "number": 1 } },
+    { "id": { "node": "root", "property": "rotation.z" }, "value": { "number": 0 } },
+    { "id": { "node": "root", "property": "pivot.y" }, "value": { "number": -0.5 } },
+    { "id": { "node": "image", "property": "sprite" }, "value": { "token": "smile" } },
+    { "id": { "node": "overlay", "property": "shader.wipe" }, "value": { "number": 0 } }
+  ],
+  "rules": [
+    {
+      "kind": "Follow",
+      "source": { "node": "root", "property": "scale.x" },
+      "target": { "node": "root", "property": "scale.y" }
+    }
+  ],
+  "clips": [
+    {
+      "name": "PopIn",
+      "duration": 0.24,
+      "tracks": [
+        {
+          "id": { "node": "root", "property": "scale.x" },
+          "mode": "Multiply",
+          "curve": { "keys": [
+            { "input": 0, "value": 0.8 },
+            { "input": 0.12, "value": 1.08 },
+            { "input": 0.24, "value": 1 }
+          ] }
+        },
+        {
+          "id": { "node": "root", "property": "rotation.z" },
+          "mode": "Add",
+          "curve": { "keys": [
+            { "input": 0, "value": -8 },
+            { "input": 0.12, "value": 2 },
+            { "input": 0.24, "value": 0 }
+          ] }
+        }
+      ]
+    },
+    {
+      "name": "Emoji",
+      "duration": 0.6,
+      "tracks": [
+        {
+          "id": { "node": "image", "property": "sprite" },
+          "keys": [
+            { "time": 0, "value": { "token": "smile" } },
+            { "time": 0.2, "value": { "token": "웃음" } },
+            { "time": 0.4, "value": { "token": "wink" } }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Wipe",
+      "duration": 1,
+      "tracks": [
+        {
+          "id": { "node": "overlay", "property": "shader.wipe" },
+          "curve": { "keys": [
+            { "input": 0, "value": 0, "mode": "Cubic" },
+            { "input": 0.4, "value": 1, "mode": "Step" },
+            { "input": 0.6, "value": 1, "mode": "Cubic" },
+            { "input": 1, "value": 0 }
+          ] }
+        }
+      ],
+      "markers": [
+        { "time": 0.4, "name": "covered" },
+        { "time": 0.6, "name": "release" }
+      ]
+    }
+  ],
+  "layers": [
+    { "clip": "PopIn", "start": 0, "holdEnd": true },
+    { "clip": "Emoji", "start": 0, "length": 3, "playback": "Loop" },
+    { "clip": "Wipe", "start": 1 }
+  ]
+}

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <Version>0.9.0-preview.3</Version>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Packages/com.ked.animation.unity/Runtime/SceneLayout.cs" Link="SceneLayout.cs" />
+    <Compile Include="../../Packages/com.ked.animation.unity/Runtime/Composite*.cs" Link="%(Filename)%(Extension)" />
+    <ProjectReference Include="../Ked.Animation.Authoring/Ked.Animation.Authoring.csproj" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.1.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.1" />
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <InternalsVisibleTo Include="Ked.Animation.Studio.Tests" />
+  </ItemGroup>
+</Project>

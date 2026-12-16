@@ -1,5 +1,22 @@
 {
   "dependencies": {
+    "com.ked.animation.core": {
+      "version": "file:../src/Ked.Animation.Core",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {}
+    },
+    "com.ked.animation.unity": {
+      "version": "file:com.ked.animation.unity",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {
+        "com.ked.animation.core": "0.3.0",
+        "com.unity.modules.imageconversion": "1.0.0",
+        "com.unity.modules.jsonserialize": "1.0.0",
+        "com.unity.ugui": "2.0.0"
+      }
+    },
     "com.unity.ai.navigation": {
       "version": "2.0.12",
       "depth": 0,

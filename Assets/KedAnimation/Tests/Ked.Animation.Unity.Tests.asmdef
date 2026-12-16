@@ -1,0 +1,7 @@
+{
+  "name": "Ked.Animation.Unity.Tests",
+  "rootNamespace": "Ked.Animation.Unity.Tests",
+  "references": [ "Ked.Animation.Core", "Ked.Animation.Unity", "Ked.Animation.Demo", "UnityEngine.UI" ],
+  "optionalUnityReferences": [ "TestAssemblies" ],
+  "autoReferenced": false
+}

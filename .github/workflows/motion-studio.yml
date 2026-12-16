@@ -1,0 +1,99 @@
+name: Motion Studio
+on:
+  push:
+    branches: [ main, feat/animation-core ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Verify simulated pointer edits, render the window and export the sample
+        shell: pwsh
+        run: |
+          $env:KED_CAPTURE = (New-Item -ItemType Directory -Force artifacts/examples).FullName
+          dotnet test tests/Ked.Animation.Studio.Tests -c Release
+      - name: Publish standalone Windows x64 application
+        run: dotnet publish src/Ked.Animation.Studio -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o artifacts/studio
+      - name: Check native startup and prepare examples
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $application = Start-Process -FilePath (Resolve-Path artifacts/studio/Ked.Animation.Studio.exe) -PassThru
+          try {
+            for ($i = 0; $i -lt 90; $i++) {
+              Start-Sleep -Milliseconds 500
+              $application.Refresh()
+              if ($application.HasExited) { throw "Studio exited during startup" }
+              if ($application.MainWindowTitle -like "*KED Motion Studio*" -and $application.Responding) { break }
+            }
+            if ($application.MainWindowTitle -notlike "*KED Motion Studio*" -or !$application.Responding) {
+              throw "Studio window did not appear"
+            }
+            Write-Host $application.MainWindowTitle
+            if (!$application.CloseMainWindow() -or !$application.WaitForExit(15000) -or $application.ExitCode -ne 0) {
+              throw "Studio did not close cleanly"
+            }
+          } finally {
+            if (!$application.HasExited) { $application.Kill() }
+          }
+          $projects = @(Get-ChildItem artifacts/examples/Production/*.kedmotion)
+          if ($projects.Count -ne 10) { throw "Expected five projects and their revisions" }
+          $projects += (Get-Item artifacts/examples/Orbit.kedmotion)
+          $projects += (Get-Item artifacts/examples/Accent.kedmotion)
+          $projects += (Get-Item artifacts/examples/Relay.kedmotion)
+          foreach ($project in $projects) {
+            $application = Start-Process -FilePath (Resolve-Path artifacts/studio/Ked.Animation.Studio.exe) -ArgumentList ('"' + $project.FullName + '"') -PassThru
+            try {
+              for ($i = 0; $i -lt 60; $i++) {
+                Start-Sleep -Milliseconds 300
+                $application.Refresh()
+                if ($application.HasExited) { throw "Unexpected exit opening $project" }
+                if ($application.MainWindowTitle.StartsWith($project.BaseName + ' ') -and $application.Responding) { break }
+              }
+              if ($i -eq 60) { throw "Failed to open $project" }
+              Write-Host $application.MainWindowTitle
+              if (!$application.CloseMainWindow() -or !$application.WaitForExit(15000) -or $application.ExitCode -ne 0) {
+                throw "Failed to close $project"
+              }
+            } finally {
+              if (!$application.HasExited) { $application.Kill() }
+            }
+          }
+          Get-ChildItem artifacts/studio/*.pdb | Remove-Item
+          Copy-Item artifacts/examples/GoldenHour*.* artifacts/studio/
+          Copy-Item artifacts/examples/Orbit.kedmotion, artifacts/examples/Orbit.motion.json artifacts/studio/
+          Copy-Item artifacts/examples/Accent.kedmotion, artifacts/examples/Accent.motion.json artifacts/studio/
+          Copy-Item artifacts/examples/Relay.kedmotion, artifacts/examples/Relay.motion.json artifacts/studio/
+          Copy-Item docs/STUDIO-M07.1.md, docs/STUDIO-M07.2.md, docs/STUDIO-M07.3.md artifacts/studio/
+          Copy-Item artifacts/examples/Counter.kedmotion, artifacts/examples/Counter.motion.json artifacts/studio/
+          New-Item -ItemType Directory -Force artifacts/studio/Reference
+          Copy-Item artifacts/examples/Counter-*f.png, artifacts/examples/KED-Motion-Placements.png artifacts/studio/Reference/
+          Copy-Item artifacts/examples/Landing*.* artifacts/studio/
+          Copy-Item artifacts/examples/KED-Motion-Registration.png, artifacts/examples/KED-Motion-CurveTools.png, artifacts/examples/KED-Motion-Landing.png artifacts/studio/Reference/
+          Copy-Item artifacts/examples/Composite*.* artifacts/studio/
+          Copy-Item artifacts/examples/KED-Motion-Composite.png, artifacts/examples/KED-Motion-Effects.png artifacts/studio/Reference/
+          Copy-Item artifacts/examples/Sequence.kedmotion, artifacts/examples/Sequence.motion.json, artifacts/examples/Screen-*24.motion.json artifacts/studio/
+          Copy-Item artifacts/examples/Sequence-*f.png, artifacts/examples/KED-Motion-Sequence.png, artifacts/examples/KED-Motion-Transition.png artifacts/studio/Reference/
+          Copy-Item docs/STUDIO-M04.md, docs/STUDIO-M05.md artifacts/studio/
+          Copy-Item docs/STUDIO.md artifacts/studio/
+          Copy-Item -Recurse artifacts/examples/Production artifacts/studio/
+          Copy-Item artifacts/examples/Studio-*.png artifacts/studio/Reference/
+          Copy-Item artifacts/examples/Studio-Work-*.kedmotion artifacts/studio/Reference/
+          Copy-Item docs/STUDIO-M06.md, docs/STUDIO-M06.5.md artifacts/studio/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KED-Motion-Studio-0.9.0-preview.3-win-x64
+          path: artifacts/studio/
+          if-no-files-found: error

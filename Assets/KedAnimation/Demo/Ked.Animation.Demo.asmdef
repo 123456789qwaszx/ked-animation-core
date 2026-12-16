@@ -1,0 +1,5 @@
+{
+  "name": "Ked.Animation.Demo",
+  "rootNamespace": "Ked.Animation.Demo",
+  "references": [ "Ked.Animation.Core", "Ked.Animation.Unity", "UnityEngine.UI", "Unity.InputSystem" ]
+}
